@@ -1,4 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>https://quantaquill.com/</loc></url>
+  <url><loc>https://quantaquill.com/ai</loc></url>
+  <url><loc>https://quantaquill.com/notebook</loc></url>
+  <url><loc>https://quantaquill.com/rooms</loc></url>
+  <url><loc>https://quantaquill.com/capsule</loc></url>
+  <url><loc>https://quantaquill.com/how</loc></url>
+  <url><loc>https://quantaquill.com/security</loc></url>
+  <url><loc>https://quantaquill.com/faq</loc></url>
+  <url><loc>https://quantaquill.com/bench</loc></url>
 </urlset>

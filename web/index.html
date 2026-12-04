@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<base href="/">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' https://huggingface.co https://*.hf.co; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -30,17 +31,17 @@
 <body>
 <canvas id="drift" aria-hidden="true"></canvas>
 <header class="nav wrap">
-  <a class="brand" href="#/">Quantaquill</a>
+  <a class="brand" href="/">Quantaquill</a>
   <nav class="links">
-    <a href="#/ai" data-nav="ai" class="hot">Private AI</a>
-    <a href="#/notebook" data-nav="notebook">Journal</a>
-    <a href="#/rooms" data-nav="rooms">Whisper</a>
-    <a href="#/capsule" data-nav="capsule">Capsule</a>
+    <a href="/ai" data-nav="ai" class="hot">Private AI</a>
+    <a href="/notebook" data-nav="notebook">Journal</a>
+    <a href="/rooms" data-nav="rooms">Whisper</a>
+    <a href="/capsule" data-nav="capsule">Capsule</a>
     <span class="sep" aria-hidden="true"></span>
-    <a href="#/how" data-nav="how">Lab</a>
-    <a href="#/security" data-nav="security">Proof</a>
-    <a href="#/faq" data-nav="faq">Ask</a>
-    <a href="#/bench" data-nav="bench">Speed</a>
+    <a href="/how" data-nav="how">Lab</a>
+    <a href="/security" data-nav="security">Proof</a>
+    <a href="/faq" data-nav="faq">Ask</a>
+    <a href="/bench" data-nav="bench">Speed</a>
   </nav>
   <span class="soc"><a href="https://x.com/quantaquill_app" target="_blank" rel="me noopener" aria-label="Quantaquill on X"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg></a><a href="https://github.com/quantaquill-app/quantaquill" target="_blank" rel="me noopener" aria-label="Quantaquill on GitHub"><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path fill="currentColor" d="M12 .5a12 12 0 00-3.8 23.4c.6.1.8-.3.8-.6v-2.2c-3.3.7-4-1.4-4-1.4-.6-1.4-1.4-1.8-1.4-1.8-1.1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1.1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.8-1.6-2.7-.3-5.5-1.3-5.5-5.9 0-1.3.5-2.4 1.2-3.2-.1-.3-.5-1.5.1-3.2 0 0 1-.3 3.3 1.2a11.5 11.5 0 016 0C17.3 4.7 18.3 5 18.3 5c.7 1.7.2 2.9.1 3.2.8.8 1.2 1.9 1.2 3.2 0 4.6-2.8 5.6-5.5 5.9.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A12 12 0 0012 .5z"/></svg></a></span>
   <button class="who" id="who" type="button">Locked</button>
@@ -55,7 +56,7 @@
       <div class="eb">On-device AI · Post-quantum encryption</div>
       <h1><span class="ln"><span>Private AI.</span></span><span class="ln"><em>Quantum-safe.</em></span></h1>
       <p class="lede">A notebook, private rooms and time capsules with an AI that runs on your own device. Everything you save or send is sealed with post-quantum encryption, so it stays private even after quantum computers arrive.</p>
-      <div class="cta"><a class="btn" href="#/ai">Try Private AI</a><a class="ul" href="#/keys">Create your key</a></div>
+      <div class="cta"><a class="btn" href="/ai">Try Private AI</a><a class="ul" href="/keys">Create your key</a></div>
     </div>
     <div class="orb">
       <canvas id="lattice" aria-label="A rotating 3D lattice with a hidden key point"></canvas>
@@ -120,9 +121,9 @@
 
   <section class="products wrap" id="how">
     <div class="eb">Three tools, one key</div>
-    <a class="prod" href="#/notebook"><span class="num mono">01</span><div><h3>Journal</h3><p>Write freely. The AI summarises, titles and tidies your notes on this device. Notes are encrypted before they touch storage. Share one by sealing it to a friend's key.</p></div><svg class="art a-note" viewBox="0 0 200 120" aria-hidden="true"><rect x="20" y="10" width="160" height="100" fill="#fbf9f4" stroke="#151412" stroke-width="1.5"/><g class="plain"><text x="34" y="38">Ship the notebook</text><text x="34" y="58">Rooms next week</text><text x="34" y="78">Budget 1,200</text></g><g class="hexed"><text x="34" y="38">9f3a 0c7e 51d2 b8</text><text x="34" y="58">e104 7a9c 33f0 6d</text><text x="34" y="78">c2b9 18ee 4a07 f5</text></g><rect class="scan" x="20" y="10" width="4" height="100" fill="#e2432a"/></svg><span class="go">Open</span></a>
-    <a class="prod" href="#/rooms"><span class="num mono">02</span><div><h3>Whisper</h3><p>Private conversations, sealed end to end for every member. Send the sealed link over any app you like. The app that carries it can't read it, and neither can we.</p></div><svg class="art a-rooms" viewBox="0 0 200 120" aria-hidden="true"><path id="ra" d="M40 90 Q100 0 160 90" fill="none" stroke="#151412" stroke-opacity=".3" stroke-dasharray="3 5"/><path id="rb" d="M160 90 Q100 120 40 90" fill="none" stroke="#151412" stroke-opacity=".3" stroke-dasharray="3 5"/><path id="rc" d="M100 26 L160 90" fill="none" stroke="#151412" stroke-opacity=".3" stroke-dasharray="3 5"/><g class="env"><circle r="4.5" fill="#e2432a"/><animateMotion dur="2.6s" repeatCount="indefinite"><mpath href="#ra"/></animateMotion></g><g class="env"><circle r="4.5" fill="#151412"/><animateMotion dur="2.6s" begin="1.3s" repeatCount="indefinite"><mpath href="#rb"/></animateMotion></g><g class="env"><circle r="4.5" fill="#e2432a"/><animateMotion dur="2s" begin=".6s" repeatCount="indefinite"><mpath href="#rc"/></animateMotion></g><circle cx="40" cy="90" r="11" fill="#f2eee5" stroke="#151412" stroke-width="1.5"/><circle cx="160" cy="90" r="11" fill="#f2eee5" stroke="#151412" stroke-width="1.5"/><circle cx="100" cy="26" r="11" fill="#151412"/></svg><span class="go">Open</span></a>
-    <a class="prod" href="#/capsule"><span class="num mono">03</span><div><h3>Capsule</h3><p>Write to someone in the future. Seal it today with a key that a quantum computer can't break, signed and dated, to be opened on the day you choose.</p></div><svg class="art a-cap" viewBox="0 0 200 120" aria-hidden="true"><circle cx="100" cy="60" r="44" fill="none" stroke="#151412" stroke-opacity=".2" stroke-width="6"/><circle class="ring" cx="100" cy="60" r="44" fill="none" stroke="#e2432a" stroke-width="6" stroke-dasharray="276" stroke-dashoffset="276" transform="rotate(-90 100 60)"/><g class="hand"><line x1="100" y1="60" x2="100" y2="28" stroke="#151412" stroke-width="2"/></g><g class="hand2"><line x1="100" y1="60" x2="122" y2="60" stroke="#151412" stroke-width="3"/></g><circle cx="100" cy="60" r="4" fill="#151412"/><rect x="88" y="96" width="24" height="16" fill="#151412"/><path d="M93 96 v-6 a7 7 0 0 1 14 0 v6" fill="none" stroke="#151412" stroke-width="2"/></svg><span class="go">Open</span></a>
+    <a class="prod" href="/notebook"><span class="num mono">01</span><div><h3>Journal</h3><p>Write freely. The AI summarises, titles and tidies your notes on this device. Notes are encrypted before they touch storage. Share one by sealing it to a friend's key.</p></div><svg class="art a-note" viewBox="0 0 200 120" aria-hidden="true"><rect x="20" y="10" width="160" height="100" fill="#fbf9f4" stroke="#151412" stroke-width="1.5"/><g class="plain"><text x="34" y="38">Ship the notebook</text><text x="34" y="58">Rooms next week</text><text x="34" y="78">Budget 1,200</text></g><g class="hexed"><text x="34" y="38">9f3a 0c7e 51d2 b8</text><text x="34" y="58">e104 7a9c 33f0 6d</text><text x="34" y="78">c2b9 18ee 4a07 f5</text></g><rect class="scan" x="20" y="10" width="4" height="100" fill="#e2432a"/></svg><span class="go">Open</span></a>
+    <a class="prod" href="/rooms"><span class="num mono">02</span><div><h3>Whisper</h3><p>Private conversations, sealed end to end for every member. Send the sealed link over any app you like. The app that carries it can't read it, and neither can we.</p></div><svg class="art a-rooms" viewBox="0 0 200 120" aria-hidden="true"><path id="ra" d="M40 90 Q100 0 160 90" fill="none" stroke="#151412" stroke-opacity=".3" stroke-dasharray="3 5"/><path id="rb" d="M160 90 Q100 120 40 90" fill="none" stroke="#151412" stroke-opacity=".3" stroke-dasharray="3 5"/><path id="rc" d="M100 26 L160 90" fill="none" stroke="#151412" stroke-opacity=".3" stroke-dasharray="3 5"/><g class="env"><circle r="4.5" fill="#e2432a"/><animateMotion dur="2.6s" repeatCount="indefinite"><mpath href="#ra"/></animateMotion></g><g class="env"><circle r="4.5" fill="#151412"/><animateMotion dur="2.6s" begin="1.3s" repeatCount="indefinite"><mpath href="#rb"/></animateMotion></g><g class="env"><circle r="4.5" fill="#e2432a"/><animateMotion dur="2s" begin=".6s" repeatCount="indefinite"><mpath href="#rc"/></animateMotion></g><circle cx="40" cy="90" r="11" fill="#f2eee5" stroke="#151412" stroke-width="1.5"/><circle cx="160" cy="90" r="11" fill="#f2eee5" stroke="#151412" stroke-width="1.5"/><circle cx="100" cy="26" r="11" fill="#151412"/></svg><span class="go">Open</span></a>
+    <a class="prod" href="/capsule"><span class="num mono">03</span><div><h3>Capsule</h3><p>Write to someone in the future. Seal it today with a key that a quantum computer can't break, signed and dated, to be opened on the day you choose.</p></div><svg class="art a-cap" viewBox="0 0 200 120" aria-hidden="true"><circle cx="100" cy="60" r="44" fill="none" stroke="#151412" stroke-opacity=".2" stroke-width="6"/><circle class="ring" cx="100" cy="60" r="44" fill="none" stroke="#e2432a" stroke-width="6" stroke-dasharray="276" stroke-dashoffset="276" transform="rotate(-90 100 60)"/><g class="hand"><line x1="100" y1="60" x2="100" y2="28" stroke="#151412" stroke-width="2"/></g><g class="hand2"><line x1="100" y1="60" x2="122" y2="60" stroke="#151412" stroke-width="3"/></g><circle cx="100" cy="60" r="4" fill="#151412"/><rect x="88" y="96" width="24" height="16" fill="#151412"/><path d="M93 96 v-6 a7 7 0 0 1 14 0 v6" fill="none" stroke="#151412" stroke-width="2"/></svg><span class="go">Open</span></a>
   </section>
 
   <section class="facts wrap">
@@ -159,7 +160,7 @@
     </div>
   </section>
 
-  <section class="cta-band wrap"><h3>Your words, sealed for the next fifty years.</h3><div class="row"><a class="btn" href="#/keys">Create your key</a><a class="ul" href="#/how">Try the Lab</a></div></section>
+  <section class="cta-band wrap"><h3>Your words, sealed for the next fifty years.</h3><div class="row"><a class="btn" href="/keys">Create your key</a><a class="ul" href="/how">Try the Lab</a></div></section>
 
 </section>
 
@@ -244,7 +245,7 @@
 <section class="view" data-view="notebook">
   <div class="page wrap">
 <header class="phead"><div class="eb">01 · Journal</div><h2 class="pt">A notebook that <em>keeps quiet.</em></h2><p class="plede">Write anything. Your notes are encrypted on this device before they are stored, and the AI that helps you runs here too. Nothing you type is sent to a server.</p><ul class="ppoints"><li><b>Encrypted at rest</b><span>AES-256-GCM with a key only your seed can make.</span></li><li><b>On-device AI</b><span>Summaries, titles and clean-ups without a cloud.</span></li><li><b>Share sealed</b><span>Send one note to one person, quantum-safe.</span></li></ul></header>
-    <div class="card gate hide"><h3>Your key comes first.</h3><p>Everything here is sealed with your own key. Create one in a few seconds, or unlock the one already on this device.</p><div class="row"><a class="btn" href="#/keys" data-gate>Create or unlock your key</a><a class="ul" href="#/how">Try the Lab</a></div></div>
+    <div class="card gate hide"><h3>Your key comes first.</h3><p>Everything here is sealed with your own key. Create one in a few seconds, or unlock the one already on this device.</p><div class="row"><a class="btn" href="/keys" data-gate>Create or unlock your key</a><a class="ul" href="/how">Try the Lab</a></div></div>
     <div class="app-area">
     <div class="nb">
       <aside class="nb-list">
@@ -280,7 +281,7 @@
 <section class="view" data-view="rooms">
   <div class="page wrap">
 <header class="phead"><div class="eb">02 · Whisper</div><h2 class="pt">Talk where <em>only you two can listen.</em></h2><p class="plede">Every message is sealed to each member’s key and signed by you. Send the sealed link over any app you already use. That app carries it but cannot read it.</p><ul class="ppoints"><li><b>End to end</b><span>Each member gets their own ML-KEM-768 + X25519 wrap.</span></li><li><b>Signed</b><span>ML-DSA-65 proves who wrote it and that nothing changed.</span></li><li><b>Any channel</b><span>Email, DMs, any chat app. The link is the message.</span></li></ul></header>
-    <div class="card gate hide"><h3>Your key comes first.</h3><p>Everything here is sealed with your own key. Create one in a few seconds, or unlock the one already on this device.</p><div class="row"><a class="btn" href="#/keys" data-gate>Create or unlock your key</a><a class="ul" href="#/how">Try the Lab</a></div></div>
+    <div class="card gate hide"><h3>Your key comes first.</h3><p>Everything here is sealed with your own key. Create one in a few seconds, or unlock the one already on this device.</p><div class="row"><a class="btn" href="/keys" data-gate>Create or unlock your key</a><a class="ul" href="/how">Try the Lab</a></div></div>
     <div class="app-area">
     <div class="nb">
       <aside class="nb-list">
@@ -312,7 +313,7 @@
 <section class="view" data-view="capsule">
   <div class="page wrap">
 <header class="phead"><div class="eb">03 · Capsule</div><h2 class="pt">Write to <em>the future.</em></h2><p class="plede">Seal a letter today for a birthday, a graduation or a year from now. It is encrypted with a key a quantum computer can’t break, signed and dated, and waits until the day you choose.</p><ul class="ppoints"><li><b>Quantum-safe</b><span>Built for letters that must stay private for decades.</span></li><li><b>Signed and dated</b><span>The open date is part of the signed envelope.</span></li><li><b>For you or someone else</b><span>Seal it to your own key or a friend’s.</span></li></ul></header>
-    <div class="card gate hide"><h3>Your key comes first.</h3><p>Everything here is sealed with your own key. Create one in a few seconds, or unlock the one already on this device.</p><div class="row"><a class="btn" href="#/keys" data-gate>Create or unlock your key</a><a class="ul" href="#/how">Try the Lab</a></div></div>
+    <div class="card gate hide"><h3>Your key comes first.</h3><p>Everything here is sealed with your own key. Create one in a few seconds, or unlock the one already on this device.</p><div class="row"><a class="btn" href="/keys" data-gate>Create or unlock your key</a><a class="ul" href="/how">Try the Lab</a></div></div>
     <div class="app-area">
     <div class="grid2">
       <div class="card">
@@ -383,7 +384,7 @@
       <div class="card"><h3>Nothing to sign up for</h3><p>No email, no phone number, no wallet connection. Your identity is your key card, and your contacts are the key cards people give you.</p></div>
       <div class="card"><h3>Works offline</h3><p>Once the page and the AI are cached, you can write, seal and open envelopes with the network switched off.</p></div>
     </section>
-    <div class="cta-band"><h3>Ready to try it?</h3><a class="btn" href="#/keys">Create your key</a></div>
+    <div class="cta-band"><h3>Ready to try it?</h3><a class="btn" href="/keys">Create your key</a></div>
   </div>
 </section>
 
@@ -507,8 +508,8 @@
 
 <footer class="foot wrap">
   <div class="fcol"><span class="brand small">Quantaquill</span><p>Private AI. Quantum-safe. Runs in your browser with no accounts and no servers holding your data.</p><div class="mono net" id="net">Page lock on · your data sent: 0 B</div></div>
-  <div class="fcol"><h5>Use it</h5><a href="#/ai">Private AI</a><a href="#/notebook">Journal</a><a href="#/rooms">Whisper</a><a href="#/capsule">Capsule</a><a href="#/keys">Vault</a></div>
-  <div class="fcol"><h5>Check it</h5><a href="#/how">Lab</a><a href="#/security">Proof</a><a href="#/faq">Ask</a><a href="#/bench">Speed</a></div>
+  <div class="fcol"><h5>Use it</h5><a href="/ai">Private AI</a><a href="/notebook">Journal</a><a href="/rooms">Whisper</a><a href="/capsule">Capsule</a><a href="/keys">Vault</a></div>
+  <div class="fcol"><h5>Check it</h5><a href="/how">Lab</a><a href="/security">Proof</a><a href="/faq">Ask</a><a href="/bench">Speed</a></div>
   <div class="fcol"><h5>Follow</h5><a href="https://x.com/quantaquill_app" target="_blank" rel="me noopener">X @quantaquill_app</a><a href="https://github.com/quantaquill-app/quantaquill" target="_blank" rel="me noopener">GitHub</a></div>
   <div class="fcol"><h5>Inside</h5><span class="mono">ML-KEM-768 + X25519</span><span class="mono">ML-DSA-65</span><span class="mono">AES-256-GCM · SHA3-256</span><span class="mono">On-device Qwen2.5</span></div>
 </footer>

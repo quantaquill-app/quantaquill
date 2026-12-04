@@ -10,7 +10,7 @@ const nf = (n) => n.toLocaleString('en-US');
 const uid = () => C.hex(C.rand(8));
 const when = (t) => new Date(t).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 const day = (t) => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
-const base = () => location.origin + location.pathname;
+const base = () => location.origin + '/';
 let toastT;
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2600); }
 async function copy(text, msg) {
@@ -51,14 +51,16 @@ const recipient = (c) => C.parseCard(c.card);
 // ---------------- routing ----------------
 const LOCKED_VIEWS = ['notebook', 'rooms', 'capsule'];
 let decView = () => {};
+const nav = (path) => { if (location.pathname + location.hash !== path) history.pushState(null, '', path); route(); };
 function route() {
   const h = location.hash;
+  if (h.startsWith('#/')) { history.replaceState(null, '', '/' + h.slice(2)); return route(); } // old #/ links keep working
   if (h.startsWith('#e=')) return show('open', () => renderEnvelope(h.slice(3)));
   if (h.startsWith('#c=')) { $('#c-card').value = h.slice(3); toast('Key card ready to add. Give it a name.'); pending = null; return show('keys'); }
-  let v = (h.match(/^#\/(\w+)/) || [])[1] || 'home';
+  let v = (location.pathname.match(/^\/(\w+)/) || [])[1] || 'home';
   if (v === 'roadmap') v = 'bench';
   if (!document.querySelector(`[data-view="${v}"]`)) v = 'home';
-  if (LOCKED_VIEWS.includes(v) && !me) pending = h;
+  if (LOCKED_VIEWS.includes(v) && !me) pending = location.pathname;
   show(v);
 }
 function show(v, after) {
@@ -76,6 +78,12 @@ function show(v, after) {
   if (v !== 'home' || !location.hash.includes('#how')) window.scrollTo(0, 0);
 }
 addEventListener('hashchange', route);
+addEventListener('popstate', route);
+document.addEventListener('click', (e) => {
+  const a = e.target.closest('a[href^="/"]');
+  if (!a || a.target || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button) return;
+  e.preventDefault(); nav(a.getAttribute('href'));
+});
 document.addEventListener('click', (e) => { const a = e.target.closest('a[href="#how"]'); if (a) { e.preventDefault(); $('#how').scrollIntoView({ behavior: 'smooth' }); } });
 
 // ---------------- hero: live sealing with a throwaway key ----------------
@@ -143,7 +151,7 @@ async function enter(seed) {
   await loadData();
   await S.set('card', C.b64u(me.card));
   $('#who').textContent = me.id.slice(0, 9); $('#who').classList.add('open');
-  if (pending) { const p = pending; pending = null; location.hash = p; route(); } else renderKeys();
+  if (pending) { const p = pending; pending = null; if (p.startsWith('#')) { location.hash = p; route(); } else nav(p); } else renderKeys();
 }
 $('#k-create').addEventListener('click', async () => {
   const p = $('#k-pass').value;
@@ -174,10 +182,10 @@ async function unlock() {
 }
 $('#u-wipe').addEventListener('click', async () => {
   if (!confirm('Erase the key and everything stored on this device? Without your recovery code this cannot be undone.')) return;
-  await S.wipe(); me = null; location.hash = '#/keys'; location.reload();
+  await S.wipe(); me = null; location.href = '/keys';
 });
-$('#lock-now').addEventListener('click', () => { location.hash = '#/'; location.reload(); });
-$('#who').addEventListener('click', () => { location.hash = '#/keys'; });
+$('#lock-now').addEventListener('click', () => { location.href = '/'; });
+$('#who').addEventListener('click', () => nav('/keys'));
 $('#card-copy').addEventListener('click', () => copy(C.b64u(me.card), 'Key card copied. It is public, share it freely.'));
 $('#card-link').addEventListener('click', () => copy(base() + '#c=' + C.b64u(me.card), 'Link to your key card copied.'));
 $('#code-show').addEventListener('click', () => {
@@ -332,7 +340,7 @@ $('#n-share').addEventListener('click', () => {
 });
 // A small inline contact picker.
 function pick(el, label, multi, done) {
-  if (!data.contacts.length) { el.innerHTML = 'Add a contact first: ask them for their key card and paste it on the <a class="use" href="#/keys">Keys</a> page.'; return; }
+  if (!data.contacts.length) { el.innerHTML = 'Add a contact first: ask them for their key card and paste it on the <a class="use" href="/keys">Keys</a> page.'; return; }
   el.innerHTML = `<b>${esc(label)}</b><br>` + data.contacts.map((c) => `<label class="mono"><input type="${multi ? 'checkbox' : 'radio'}" name="pk" value="${c.id}"> ${esc(c.name)} · ${c.id.slice(0, 9)}</label><br>`).join('') + '<button class="use" type="button">Seal</button>';
   $$('#' + el.id + ' input').forEach((i) => { i.style.width = 'auto'; i.style.marginRight = '6px'; });
   el.querySelector('button').onclick = () => {
@@ -445,13 +453,13 @@ async function renderEnvelope(str) {
     const tick = () => { const s = Math.max(0, Math.floor((e.meta.openAt - Date.now()) / 1000)); $('#cd').textContent = `${Math.floor(s / 86400)}d ${String(Math.floor(s % 86400 / 3600)).padStart(2, '0')}h ${String(Math.floor(s % 3600 / 60)).padStart(2, '0')}m ${String(s % 60).padStart(2, '0')}s`; if (!s) { clearInterval(countT); renderEnvelope(str); } };
     tick(); countT = setInterval(tick, 1000); return;
   }
-  if (!me) { pending = location.hash; el.innerHTML = head + `<div class="row"><a class="btn" href="#/keys">Unlock to open</a></div>`; return; }
+  if (!me) { pending = location.hash; el.innerHTML = head + `<div class="row"><a class="btn" href="/keys">Unlock to open</a></div>`; return; }
   let o;
   try { o = C.open(me, str); } catch (err) { el.innerHTML = head + `<p class="body bad">${esc(err.message)}</p>`; return; }
-  if (e.meta.kind === 'room') { await receiveRoom(o); el.innerHTML = head + `<div class="body">${esc(o.payload.text)}</div><div class="row"><a class="btn" href="#/rooms">Go to ${esc(o.payload.room.name)}</a></div>`; return; }
+  if (e.meta.kind === 'room') { await receiveRoom(o); el.innerHTML = head + `<div class="body">${esc(o.payload.text)}</div><div class="row"><a class="btn" href="/rooms">Go to ${esc(o.payload.room.name)}</a></div>`; return; }
   if (e.meta.kind === 'note') {
     el.innerHTML = head + `<div class="body"><b>${esc(o.payload.title || 'Untitled')}</b>\n\n${esc(o.payload.body)}</div><div class="row"><button class="btn" id="env-save" type="button">Save to my notebook</button></div>`;
-    $('#env-save').onclick = async () => { const n = { id: uid(), title: o.payload.title, body: o.payload.body, t: Date.now() }; data.notes.push(n); cur = n.id; await save(); location.hash = '#/notebook'; };
+    $('#env-save').onclick = async () => { const n = { id: uid(), title: o.payload.title, body: o.payload.body, t: Date.now() }; data.notes.push(n); cur = n.id; await save(); nav('/notebook'); };
     return;
   }
   el.innerHTML = head + `<div class="body">${esc(o.payload.text)}</div>`;
@@ -532,7 +540,7 @@ $('#pai-log').addEventListener('click', (e) => { const b = e.target.closest('[da
 $('#pai-clear').addEventListener('click', () => { if (chatBusy) return; chat.length = 0; paiRender(); toast('Chat cleared. It was only ever in this tab.'); });
 $('#pai-save').addEventListener('click', async () => {
   if (!chat.length) return toast('Nothing to save yet.');
-  if (!me) { pending = '#/ai'; toast('Unlock your key first. Then save again.'); location.hash = '#/keys'; return; }
+  if (!me) { pending = '/ai'; toast('Unlock your key first. Then save again.'); nav('/keys'); return; }
   const body = chat.map((m) => `${m.role === 'user' ? 'You' : 'AI'}: ${m.content}`).join('\n\n');
   const n = { id: uid(), title: 'Chat · ' + chat[0].content.slice(0, 48), body, t: Date.now() };
   data.notes.push(n); await save();
