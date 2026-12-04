@@ -16,6 +16,7 @@ A notebook, sealed rooms and time capsules with an AI that runs on your own devi
 | Journal | Notes encrypted at rest (AES-256-GCM, key from HKDF-SHA3-256). On-device AI: summarise, title, tidy, ask your notes. Share a note sealed to a contact. | `src/app.js`, `src/ai-worker.js` |
 | Whisper | Each message sealed to every member and signed. Sent as a link; the part after `#` never reaches a web server. | `src/crypto.js` (`seal`, `open`) |
 | Capsule | Sealed letter with an open date inside the signed header. | `src/app.js` |
+| Notary | Hash a file in the browser and record only its SHA-256 on Robinhood Chain (a zero-value transaction to yourself, input `QQN1` + hash). Check any file later with the file and the transaction hash. | `src/notary.js`, `src/app.js` |
 | Holder perks | Link a wallet by signing a plain message (no transaction). The QUILL balance is read from Robinhood Chain; 1,000,000 QUILL unlocks unlimited rooms and capsules, the Qwen3 1.7B model on supported GPUs and a Holder badge. | `src/holder.js`, `src/app.js` |
 | Seal lab | Make keys, seal, attack with a wrong key, flip one bit, watch it fail. | `src/tools.js` |
 | Envelope check, passphrase test, live connections, build check, benchmark | Working tools on the Proof and Speed pages. | `src/tools.js` |

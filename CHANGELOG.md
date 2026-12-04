@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0 — 2026-12-04
+
+- **Notary** (`/notary`). Hash a file in the browser (SHA-256) and record only the hash on Robinhood Chain in a zero-value transaction to your own address: input = `0x51514e31` ("QQN1") + the 32-byte hash. No contract and nothing to approve; the wallet signs after the app simulates the transaction (`eth_estimateGas`) and shows the network fee. Anyone can check a file later with the file and the transaction hash; the block time is the timestamp.
+- Records can be kept in a private list inside the encrypted data when the key is unlocked.
+- **Holders** menu item (`/holders`) opens the holder perks card directly.
+
 ## 0.2.0 — 2026-12-04
 
 - **QUILL holder perks** (Vault page). Link a wallet by signing a plain message (EIP-191 personal_sign, no transaction, no approval). The signature is checked in the browser and the QUILL balance is read from the public Robinhood Chain RPC. Holding 1,000,000 QUILL unlocks unlimited rooms and capsules (free keys hold 5 of each), the larger Qwen3 1.7B model on GPUs with 16-bit float support, and a Holder badge on the key button.

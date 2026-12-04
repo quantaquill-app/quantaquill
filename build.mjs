@@ -12,7 +12,7 @@ for (const [k, v] of Object.entries(F)) fs.copyFileSync(`node_modules/@fontsourc
 for (const f of ['index.html', 'style.css', 'sw.js', 'og.png', 'robots.txt', 'sitemap.xml']) fs.copyFileSync('web/' + f, out + '/' + f);
 fs.writeFileSync(out + '/.nojekyll', '');
 // Clean URLs: every page path serves the same app (quantaquill.com/notebook, /ai, ...).
-for (const r of ['ai', 'notebook', 'rooms', 'capsule', 'keys', 'how', 'security', 'faq', 'bench', 'holders']) fs.copyFileSync('web/index.html', out + '/' + r + '.html');
+for (const r of ['ai', 'notebook', 'rooms', 'capsule', 'keys', 'how', 'security', 'faq', 'bench', 'holders', 'notary']) fs.copyFileSync('web/index.html', out + '/' + r + '.html');
 fs.copyFileSync('web/index.html', out + '/404.html');
 // Build manifest: SHA-256 of every shipped file, so anyone can rebuild from source and compare.
 import crypto from 'crypto';

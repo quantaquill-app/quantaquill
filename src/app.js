@@ -3,6 +3,7 @@ import * as S from './store.js';
 import * as M from './motion.js';
 import { initTools } from './tools.js';
 import * as Q from './holder.js';
+import * as N from './notary.js';
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
@@ -68,6 +69,7 @@ function route() {
   let v = (location.pathname.match(/^\/(\w+)/) || [])[1] || 'home';
   if (v === 'roadmap') v = 'bench';
   const toHold = v === 'holders'; if (toHold) v = 'keys';
+  if (v === 'notary' && h.startsWith('#tx=')) { $('#nv-tx').value = h.slice(4); setTimeout(() => { $('#nv-card').scrollIntoView({ block: 'start' }); toast('Transaction loaded. Now choose the file to check.'); }, 80); }
   if (!document.querySelector(`[data-view="${v}"]`)) v = 'home';
   if (LOCKED_VIEWS.includes(v) && !me) pending = location.pathname;
   show(v, toHold ? () => { $('[data-nav=holders]').classList.add('on'); $('[data-nav=keys]')?.classList.remove('on'); setTimeout(() => $('#h-card').scrollIntoView({ block: 'start' }), 80); } : null);
@@ -82,6 +84,7 @@ function show(v, after) {
   if (me && v === 'notebook') renderNotes();
   if (me && v === 'rooms') renderRooms();
   if (me && v === 'capsule') renderCapsules();
+  if (v === 'notary') renderNotary();
   if (after) after();
   decView(view);
   if (v !== 'home' || !location.hash.includes('#how')) window.scrollTo(0, 0);
@@ -583,6 +586,71 @@ $('#pai-save').addEventListener('click', async () => {
   toast(`Saved to your Journal, encrypted · ${nf(lastBlob.length)} bytes`);
 });
 paiRender(); paiMeter();
+
+// ---------------- notary ----------------
+let ntHash = null, ntName = '', nvHash = null, ntTx = null;
+const kb = (n) => n < 1024 ? `${n} bytes` : n < 1e6 ? `${(n / 1024).toFixed(0)} KB` : `${(n / 1e6).toFixed(1)} MB`;
+const eth = (wei) => { const n = Number(wei) / 1e18; return n < 1e-6 ? n.toExponential(1) : n.toPrecision(2); };
+function dropZone(zone, input) {
+  zone.addEventListener('dragover', (e) => { e.preventDefault(); zone.classList.add('over'); });
+  zone.addEventListener('dragleave', () => zone.classList.remove('over'));
+  zone.addEventListener('drop', (e) => { e.preventDefault(); zone.classList.remove('over'); if (e.dataTransfer.files[0]) { input.files = e.dataTransfer.files; input.dispatchEvent(new Event('change')); } });
+}
+dropZone($('#nt-drop'), $('#nt-file')); dropZone($('#nv-drop'), $('#nv-file'));
+$('#nt-file').addEventListener('change', async (e) => {
+  const f = e.target.files[0]; if (!f) return;
+  ntHash = null; $('#nt-go').disabled = true; $('#nt-cert').classList.add('hide'); $('#nt-status').textContent = '';
+  $('#nt-name').textContent = `${f.name} · ${kb(f.size)}`; $('#nt-hash').textContent = 'Hashing on this device…';
+  try { ntHash = await N.hashFile(f); ntName = f.name; $('#nt-hash').textContent = 'SHA-256 ' + ntHash; $('#nt-go').disabled = false; }
+  catch (err) { $('#nt-hash').textContent = ''; toast(err.message); }
+});
+$('#nt-go').addEventListener('click', async () => {
+  const b = $('#nt-go'), st = $('#nt-status'); b.disabled = true;
+  try {
+    st.textContent = 'Preparing and simulating on Robinhood Chain…';
+    const p = await N.prepare(ntHash);
+    if (!p.enough) throw new Error(`Your wallet needs a little ETH on Robinhood Chain for the network fee (about ${eth(p.cost)} ETH).`);
+    st.textContent = `Simulation passed · network fee about ${eth(p.cost)} ETH. Confirm in your wallet.`;
+    const tx = await N.send(p);
+    st.textContent = 'Sent. Waiting for a block…';
+    const rc = await N.waitReceipt(tx);
+    if (rc.status !== '0x1') throw new Error('The transaction failed on chain.');
+    const v = await N.verify(ntHash, tx);
+    if (!v.ok) throw new Error(v.why);
+    ntTx = tx; st.textContent = 'Recorded on Robinhood Chain.';
+    $('#nc-name').textContent = ntName; $('#nc-hash').textContent = ntHash; $('#nc-time').textContent = when(v.time);
+    $('#nc-block').textContent = nf(v.block); $('#nc-by').textContent = v.by; $('#nc-tx').textContent = tx;
+    $('#nt-cert').classList.remove('hide');
+    if (me) { (data.notary ||= []).unshift({ id: uid(), name: ntName, hash: ntHash, tx, block: v.block, time: v.time }); await save(); renderNotary(); }
+  } catch (e) { st.textContent = e.message || 'Cancelled.'; }
+  finally { b.disabled = !ntHash; }
+});
+$('#nc-copy').addEventListener('click', () => copy(base() + 'notary#tx=' + ntTx, 'Check link copied. Send it with the file.'));
+$('#nv-file').addEventListener('change', async (e) => {
+  const f = e.target.files[0]; if (!f) return; nvHash = null;
+  $('#nv-name').textContent = `${f.name} · hashing…`;
+  try { nvHash = await N.hashFile(f); $('#nv-name').textContent = `${f.name} · ${kb(f.size)}`; } catch (err) { $('#nv-name').textContent = 'Choose the file'; toast(err.message); }
+});
+$('#nv-go').addEventListener('click', async () => {
+  const out = $('#nv-out'), tx = $('#nv-tx').value.trim();
+  if (!nvHash) return toast('Choose the file first.');
+  if (!N.isTx(tx)) return toast('Paste a transaction hash: 0x and 64 characters.');
+  out.className = 'nv-out'; out.textContent = 'Checking Robinhood Chain…';
+  try {
+    const v = await N.verify(nvHash, tx);
+    out.classList.add(v.ok ? 'ok' : 'bad');
+    out.innerHTML = v.ok
+      ? `<b>Match.</b> This exact file was recorded on ${esc(when(v.time))}, block ${nf(v.block)}, by <span class="mono">${esc(v.by)}</span>.`
+      : `<b>No match.</b> ${esc(v.why)}${v.onchain ? `<br><span class="mono">file ${esc(nvHash)}<br>chain ${esc(v.onchain)}</span>` : ''}`;
+  } catch (e) { out.classList.add('bad'); out.textContent = e.message; }
+});
+function renderNotary() {
+  const l = $('#nt-list');
+  if (!me) { l.innerHTML = '<li class="mono">Optional: unlock your key to keep a private list of your records here, encrypted.</li>'; return; }
+  const r = data.notary || [];
+  l.innerHTML = r.length ? r.map((x) => `<li><span class="grow">${esc(x.name)}<br><span class="mono">${x.hash.slice(0, 16)}… · ${esc(when(x.time))}</span></span><button data-ntcopy="${esc(x.tx)}" type="button">Copy check link</button></li>`).join('') : '<li class="mono">Nothing recorded yet.</li>';
+}
+$('#nt-list').addEventListener('click', (e) => { const t = e.target.dataset.ntcopy; if (t) copy(base() + 'notary#tx=' + t, 'Check link copied. Send it with the file.'); });
 
 // ---------------- footer meter ----------------
 let hfBytes = 0;
