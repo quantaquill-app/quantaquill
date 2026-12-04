@@ -67,9 +67,10 @@ function route() {
   if (h.startsWith('#c=')) { $('#c-card').value = h.slice(3); toast('Key card ready to add. Give it a name.'); pending = null; return show('keys'); }
   let v = (location.pathname.match(/^\/(\w+)/) || [])[1] || 'home';
   if (v === 'roadmap') v = 'bench';
+  const toHold = v === 'holders'; if (toHold) v = 'keys';
   if (!document.querySelector(`[data-view="${v}"]`)) v = 'home';
   if (LOCKED_VIEWS.includes(v) && !me) pending = location.pathname;
-  show(v);
+  show(v, toHold ? () => { $('[data-nav=holders]').classList.add('on'); $('[data-nav=keys]')?.classList.remove('on'); setTimeout(() => $('#h-card').scrollIntoView({ block: 'start' }), 80); } : null);
 }
 function show(v, after) {
   $$('.view').forEach((s) => s.classList.toggle('hide', s.dataset.view !== v));
@@ -150,9 +151,9 @@ async function renderKeys() {
   $('#k-new').classList.toggle('hide', !!lock || !!me);
   $('#k-unlock').classList.toggle('hide', !lock || !!me);
   $('#k-ready').classList.toggle('hide', !me);
-  if (!me) { setTimeout(() => (lock ? $('#u-pass') : $('#k-pass')).focus(), 50); return; }
-  $('#my-fp').textContent = me.id;
   renderHolder();
+  if (!me) { if (location.pathname !== '/holders') setTimeout(() => (lock ? $('#u-pass') : $('#k-pass')).focus(), 50); return; }
+  $('#my-fp').textContent = me.id;
   $('#c-list').innerHTML = data.contacts.length ? data.contacts.map((c) => `<li><span class="grow">${esc(c.name)}</span><span class="mono">${c.id}</span><button data-cdel="${c.id}" type="button">Remove</button></li>`).join('') : '<li class="mono">No contacts yet.</li>';
 }
 async function enter(seed) {
@@ -161,7 +162,7 @@ async function enter(seed) {
   await S.set('card', C.b64u(me.card));
   $('#who').textContent = me.id.slice(0, 9); $('#who').classList.add('open'); holdBadge();
   if (data.holder && Date.now() - data.holder.at > 6 * 3600e3) Q.balance(data.holder.addr).then(async (b) => { data.holder.bal = b; data.holder.at = Date.now(); await save(); holdBadge(); resetAI(); }).catch(() => {});
-  if (pending) { const p = pending; pending = null; if (p.startsWith('#')) { location.hash = p; route(); } else nav(p); } else renderKeys();
+  if (pending) { const p = pending; pending = null; if (p.startsWith('#')) { location.hash = p; route(); } else nav(p); } else { renderKeys(); if (location.pathname === '/holders') setTimeout(() => $('#h-card').scrollIntoView({ block: 'start' }), 80); }
 }
 $('#k-create').addEventListener('click', async () => {
   const p = $('#k-pass').value;
@@ -208,15 +209,16 @@ $('#c-add').addEventListener('click', async () => {
   catch (e) { toast(e.message); }
 });
 function renderHolder() {
-  const h = data.holder, on = Q.isHolder(h);
-  $('#h-state').textContent = !h ? 'No wallet linked' : on ? 'Holder perks on' : 'Linked · below 1,000,000 QUILL';
+  const h = me && data.holder, on = !!me && Q.isHolder(h);
+  $('#h-state').textContent = !me ? 'Key locked' : !h ? 'No wallet linked' : on ? 'Holder perks on' : 'Linked · below 1,000,000 QUILL';
   $('#h-state').classList.toggle('on', on);
   $('#h-info').textContent = h ? `${Q.short(h.addr)} · ${Q.fmt(h.bal)} QUILL · checked ${when(h.at)}` : '';
-  $('#h-link').textContent = h ? 'Re-check balance' : 'Link wallet';
+  $('#h-link').textContent = !me ? 'Create or unlock your key first' : h ? 'Re-check balance' : 'Link wallet';
   $('#h-unlink').classList.toggle('hide', !h);
   $$('#h-perks li').forEach((li) => li.classList.toggle('on', on));
 }
 $('#h-link').addEventListener('click', async () => {
+  if (!me) { window.scrollTo({ top: 0, behavior: 'smooth' }); const f = $('#k-unlock:not(.hide) #u-pass') || $('#k-pass'); setTimeout(() => f.focus(), 300); return; }
   const b = $('#h-link'); b.disabled = true; b.textContent = 'Check your wallet…';
   try {
     if (data.holder) { data.holder.bal = await Q.balance(data.holder.addr); data.holder.at = Date.now(); }

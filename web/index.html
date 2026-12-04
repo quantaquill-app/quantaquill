@@ -42,6 +42,7 @@
     <a href="/security" data-nav="security">Proof</a>
     <a href="/faq" data-nav="faq">Ask</a>
     <a href="/bench" data-nav="bench">Speed</a>
+    <a href="/holders" data-nav="holders">Holders</a>
   </nav>
   <span class="soc"><a href="https://x.com/quantaquill_app" target="_blank" rel="me noopener" aria-label="Quantaquill on X"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg></a><a href="https://github.com/quantaquill-app/quantaquill" target="_blank" rel="me noopener" aria-label="Quantaquill on GitHub"><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path fill="currentColor" d="M12 .5a12 12 0 00-3.8 23.4c.6.1.8-.3.8-.6v-2.2c-3.3.7-4-1.4-4-1.4-.6-1.4-1.4-1.8-1.4-1.8-1.1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1.1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.8-1.6-2.7-.3-5.5-1.3-5.5-5.9 0-1.3.5-2.4 1.2-3.2-.1-.3-.5-1.5.1-3.2 0 0 1-.3 3.3 1.2a11.5 11.5 0 016 0C17.3 4.7 18.3 5 18.3 5c.7 1.7.2 2.9.1 3.2.8.8 1.2 1.9 1.2 3.2 0 4.6-2.8 5.6-5.5 5.9.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A12 12 0 0012 .5z"/></svg></a></span>
   <button class="who" id="who" type="button">Locked</button>
@@ -238,7 +239,8 @@
         <div class="row wrapr"><input id="c-name" placeholder="Name" maxlength="40"><input id="c-card" class="grow mono" placeholder="Key card" spellcheck="false"><button class="btn" id="c-add" type="button">Add</button></div>
         <ul class="list" id="c-list"></ul>
       </div>
-      <div class="card hold" id="h-card">
+    </div>
+    <div class="card hold" id="h-card">
         <div class="hold-top"><h3>QUILL holder perks</h3><span class="hstate mono" id="h-state">No wallet linked</span></div>
         <p>Hold 1,000,000 QUILL on Robinhood Chain and link your wallet. Your wallet signs a plain message: no transaction, no approval, nothing moves. The balance is read from the chain, and the address is stored only inside your encrypted data on this device.</p>
         <ul class="hperks" id="h-perks">
@@ -250,7 +252,6 @@
         <div class="row"><button class="btn" id="h-link" type="button">Link wallet</button><button class="ul" id="h-unlink" type="button">Unlink</button><span class="mono note" id="h-info"></span></div>
         <p class="fine">Your encryption keys are never derived from the wallet: wallet signatures are not quantum-safe, your keys are. Perks are checked by this app on your device. Checking the balance sends your address to the public Robinhood Chain RPC.</p>
       </div>
-    </div>
   </div>
 </section>
 
@@ -522,7 +523,7 @@
 
 <footer class="foot wrap">
   <div class="fcol"><span class="brand small">Quantaquill</span><p>Private AI. Quantum-safe. Runs in your browser with no accounts and no servers holding your data.</p><div class="mono net" id="net">Page lock on · your data sent: 0 B</div></div>
-  <div class="fcol"><h5>Use it</h5><a href="/ai">Private AI</a><a href="/notebook">Journal</a><a href="/rooms">Whisper</a><a href="/capsule">Capsule</a><a href="/keys">Vault</a></div>
+  <div class="fcol"><h5>Use it</h5><a href="/ai">Private AI</a><a href="/notebook">Journal</a><a href="/rooms">Whisper</a><a href="/capsule">Capsule</a><a href="/keys">Vault</a><a href="/holders">Holder perks</a></div>
   <div class="fcol"><h5>Check it</h5><a href="/how">Lab</a><a href="/security">Proof</a><a href="/faq">Ask</a><a href="/bench">Speed</a></div>
   <div class="fcol"><h5>Follow</h5><a href="https://ponsfamily.com/launchpad/0x311b566423288605b008b82f6c307bb3e57d7537" target="_blank" rel="noopener">QUILL on Pons</a><a href="https://x.com/quantaquill_app" target="_blank" rel="me noopener">X @quantaquill_app</a><a href="https://github.com/quantaquill-app/quantaquill" target="_blank" rel="me noopener">GitHub</a></div>
   <div class="fcol"><h5>Inside</h5><span class="mono">ML-KEM-768 + X25519</span><span class="mono">ML-DSA-65</span><span class="mono">AES-256-GCM · SHA3-256</span><span class="mono">On-device Qwen2.5</span></div>
