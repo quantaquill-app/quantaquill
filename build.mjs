@@ -11,6 +11,10 @@ const F = { 'newsreader-500': 'newsreader/files/newsreader-latin-500-normal', 'n
 for (const [k, v] of Object.entries(F)) fs.copyFileSync(`node_modules/@fontsource/${v}.woff2`, `${out}/fonts/${k}.woff2`);
 for (const f of ['index.html', 'style.css', 'sw.js', 'og.png', 'robots.txt', 'sitemap.xml']) fs.copyFileSync('web/' + f, out + '/' + f);
 fs.writeFileSync(out + '/.nojekyll', '');
+// ZK holder pass: proof library, circuit and verification key (see circuits/ and zk/README.md)
+fs.mkdirSync(out + '/zk', { recursive: true });
+fs.copyFileSync('node_modules/snarkjs/build/snarkjs.min.js', out + '/zk/snarkjs.min.js');
+for (const f of ['quillpass.wasm', 'quillpass.zkey', 'quillpass.vkey.json']) fs.copyFileSync('zk/' + f, out + '/zk/' + f);
 // Clean URLs: every page path serves the same app (quantaquill.com/notebook, /ai, ...).
 for (const r of ['ai', 'notebook', 'rooms', 'capsule', 'keys', 'how', 'security', 'faq', 'bench', 'holders', 'notary']) fs.copyFileSync('web/index.html', out + '/' + r + '.html');
 fs.copyFileSync('web/index.html', out + '/404.html');

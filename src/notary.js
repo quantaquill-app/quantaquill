@@ -10,10 +10,13 @@ export const MAX = 512 * 1024 * 1024;
 
 const hx = (b) => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
 export async function rpc(method, params) {
-  const r = await fetch(RPC, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) });
-  const j = await r.json();
-  if (j.error) throw new Error(j.error.message || 'RPC error');
-  return j.result;
+  for (let i = 0; ; i++) {
+    const r = await fetch(RPC, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) });
+    const j = r.status === 429 ? { error: { code: 429 } } : await r.json();
+    if (j.error && j.error.code === 429 && i < 4) { await new Promise((s) => setTimeout(s, 800 * 2 ** i)); continue; } // public RPC rate limit
+    if (j.error) throw new Error(j.error.code === 429 ? 'The public RPC is busy. Try again in a minute.' : j.error.message || 'RPC error');
+    return j.result;
+  }
 }
 export async function hashFile(file) {
   if (file.size > MAX) throw new Error('Files up to 512 MB.');

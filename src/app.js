@@ -4,6 +4,8 @@ import * as M from './motion.js';
 import { initTools } from './tools.js';
 import * as Q from './holder.js';
 import * as N from './notary.js';
+import * as TP from './tips.js';
+import * as PS from './pass.js';
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
@@ -69,6 +71,7 @@ function route() {
   let v = (location.pathname.match(/^\/(\w+)/) || [])[1] || 'home';
   if (v === 'roadmap') v = 'bench';
   const toHold = v === 'holders'; if (toHold) v = 'keys';
+  if (v === 'keys' && h.startsWith('#pass=')) { $('#zk-in').value = location.href; setTimeout(() => { $('#zk-ver').scrollIntoView({ block: 'center' }); $('#zk-check').click(); }, 120); }
   if (v === 'notary' && h.startsWith('#tx=')) { $('#nv-tx').value = h.slice(4); setTimeout(() => { $('#nv-card').scrollIntoView({ block: 'start' }); toast('Transaction loaded. Now choose the file to check.'); }, 80); }
   if (!document.querySelector(`[data-view="${v}"]`)) v = 'home';
   if (LOCKED_VIEWS.includes(v) && !me) pending = location.pathname;
@@ -82,7 +85,7 @@ function show(v, after) {
   const gate = view.querySelector('.gate'), area = view.querySelector('.app-area');
   if (gate) { gate.classList.toggle('hide', !!me); area.classList.toggle('hide', !me); }
   if (me && v === 'notebook') renderNotes();
-  if (me && v === 'rooms') renderRooms();
+  if (me && v === 'rooms') { renderRooms(); renderTips(); }
   if (me && v === 'capsule') renderCapsules();
   if (v === 'notary') renderNotary();
   if (after) after();
@@ -479,7 +482,7 @@ async function renderEnvelope(str) {
   let e;
   try { e = C.inspect(str); } catch { el.innerHTML = '<h3>This link is damaged.</h3><p>Ask the sender to copy it again.</p>'; return; }
   const sender = me && contactBySig(e.fromPk);
-  const kind = { note: 'Sealed note', room: 'Room message', capsule: 'Time capsule' }[e.meta.kind] || 'Sealed envelope';
+  const kind = { note: 'Sealed note', room: 'Room message', capsule: 'Time capsule', tip: 'Sealed tip' }[e.meta.kind] || 'Sealed envelope';
   const head = `<h3>${kind}</h3><div class="kv">
     <span>Signed by</span><span>${sender ? esc(sender.name) + ' · ' : ''}<span class="mono">${C.signerId(e.fromPk)}</span> <b class="${e.signed ? 'good' : 'bad'}">${e.signed ? 'ML-DSA-65 signature valid' : 'signature INVALID'}</b></span>
     <span>Sealed</span><span>${when(e.meta.t)}</span>
@@ -499,6 +502,12 @@ async function renderEnvelope(str) {
   if (e.meta.kind === 'note') {
     el.innerHTML = head + `<div class="body"><b>${esc(o.payload.title || 'Untitled')}</b>\n\n${esc(o.payload.body)}</div><div class="row"><button class="btn" id="env-save" type="button">Save to my notebook</button></div>`;
     $('#env-save').onclick = async () => { const n = { id: uid(), title: o.payload.title, body: o.payload.body, t: Date.now() }; data.notes.push(n); cur = n.id; await save(); nav('/notebook'); };
+    return;
+  }
+  if (e.meta.kind === 'tip' && o.payload.tip) {
+    const t = o.payload.tip;
+    el.innerHTML = head + `<div class="tipbox"><div class="eb">QUILL tip</div><div class="tipamt">${esc(TP.fmt(t.amount))} <small>QUILL</small></div><div class="kv"><span>From wallet</span><span class="mono">${esc(t.from)}</span><span>To wallet</span><span class="mono">${esc(t.to)}</span><span>Transaction</span><span class="mono">${esc(t.tx)}</span></div><p class="tipv" id="tipv">Checking the transfer on Robinhood Chain…</p></div>` + (o.payload.text ? `<div class="body">${esc(o.payload.text)}</div>` : '');
+    TP.check(t).then((v) => { const p = $('#tipv'); if (!p) return; p.className = 'tipv ' + (v.ok ? 'good' : 'bad'); p.textContent = v.ok ? `Verified on Robinhood Chain · block ${nf(v.block)}` : v.why; }).catch((err) => { const p = $('#tipv'); if (p) { p.className = 'tipv bad'; p.textContent = err.message; } });
     return;
   }
   el.innerHTML = head + `<div class="body">${esc(o.payload.text)}</div>`;
@@ -586,6 +595,90 @@ $('#pai-save').addEventListener('click', async () => {
   toast(`Saved to your Journal, encrypted · ${nf(lastBlob.length)} bytes`);
 });
 paiRender(); paiMeter();
+
+// ---------------- ZK holder pass ----------------
+const ZK = location.origin + '/zk/';
+let zkSecret = null, zkAddr = null;
+async function zkKey() { if (!zkSecret) { const r = await PS.deriveSecret(); zkSecret = r.secret; zkAddr = r.addr; } return { secret: zkSecret, addr: zkAddr }; }
+$('#zk-reg').addEventListener('click', async () => {
+  const b = $('#zk-reg'), st = $('#zk-reg-st'); b.disabled = true;
+  try {
+    st.textContent = 'Sign the pass message in your wallet…';
+    const { secret, addr } = await zkKey();
+    st.textContent = 'Checking whether this wallet is already registered…';
+    const g = await PS.group(parseInt(await N.rpc('eth_blockNumber', []), 16), 0n);
+    const r = g.registered.get(addr);
+    if (r && r.key === PS.keyOf(secret)) { st.textContent = 'Already registered. Go to step 2.'; return; }
+    st.textContent = 'Simulating the 0 QUILL transfer…';
+    const p = await PS.prepareRegister(addr, secret);
+    st.textContent = 'Simulation passed. Confirm in your wallet: it sends 0 QUILL to your pass key.';
+    const tx = await PS.sendRegister(p);
+    st.textContent = 'Sent. Waiting for a block…';
+    const rc = await N.waitReceipt(tx);
+    st.textContent = rc.status === '0x1' ? 'Registered. Go to step 2.' : 'The transaction failed on chain.';
+  } catch (e) { st.textContent = e.message || 'Cancelled.'; }
+  finally { b.disabled = false; }
+});
+$('#zk-make').addEventListener('click', async () => {
+  const b = $('#zk-make'), st = $('#zk-make-st'), scope = $('#zk-scope').value.trim();
+  if (!scope) return toast('Write a purpose first, like a room name.');
+  b.disabled = true;
+  try {
+    st.textContent = 'Sign the pass message in your wallet…';
+    const { secret, addr } = await zkKey();
+    st.textContent = 'Rebuilding the holder group from the chain and making the proof on this device…';
+    const r = await PS.makePass({ secret, addr, scope, message: $('#zk-msg').value.trim(), base: ZK });
+    st.textContent = `Pass made. You are one of ${r.size} registered holders.`;
+    copy(location.origin + '/holders#pass=' + r.code, 'Pass link copied. It proves you hold QUILL without showing your wallet.');
+  } catch (e) { st.textContent = e.message || 'Cancelled.'; }
+  finally { b.disabled = false; }
+});
+$('#zk-check').addEventListener('click', async () => {
+  const out = $('#zk-out'), v = $('#zk-in').value.trim();
+  if (!v) return toast('Paste a pass link first.');
+  out.className = 'nv-out'; out.textContent = 'Rebuilding the holder group from the chain and checking the proof…';
+  try {
+    const r = await PS.verifyPass(v, { base: ZK });
+    out.classList.add(r.ok ? 'ok' : 'bad');
+    const meta = r.block ? `<br><span class="mono">purpose “${esc(r.scope)}”${r.message ? ` · message “${esc(r.message)}”` : ''} · block ${nf(r.block)} · group of ${r.size} · pass ID ${esc(String(r.nullifier).slice(0, 12))}…</span>` : '';
+    out.innerHTML = (r.ok ? `<b>Valid.</b> Made by a wallet that held at least ${esc(Number(r.min).toLocaleString('en-US'))} QUILL at block ${nf(r.block)}. Which wallet stays hidden.` : `<b>Not valid.</b> ${esc(r.why)}`) + meta + (r.ok && r.size < 5 ? '<br><span class="mono">Small group: with fewer than 5 registered holders, hiding is weak.</span>' : '');
+  } catch (e) { out.classList.add('bad'); out.textContent = e.message; }
+});
+
+// ---------------- sealed tips ----------------
+function renderTips() {
+  const sel = $('#tip-to'), prev = sel.value;
+  sel.innerHTML = data.contacts.length ? data.contacts.map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join('') : '<option value="">Add a contact in Vault first</option>';
+  if (prev && data.contacts.find((c) => c.id === prev)) sel.value = prev;
+  const c = data.contacts.find((x) => x.id === sel.value); $('#tip-addr').value = (c && c.wallet) || '';
+  const t = data.tips || [];
+  $('#tip-list').innerHTML = t.map((x) => `<li><span class="grow">${esc(TP.fmt(x.amount))} QUILL to ${esc(x.name)}<br><span class="mono">${esc(when(x.t))} · ${x.tx.slice(0, 12)}…</span></span><button data-tipcopy="${x.id}" type="button">Copy link</button></li>`).join('');
+}
+$('#tip-to').addEventListener('change', () => { const c = data.contacts.find((x) => x.id === $('#tip-to').value); $('#tip-addr').value = (c && c.wallet) || ''; });
+$('#tip-go').addEventListener('click', async () => {
+  const b = $('#tip-go'), st = $('#tip-st');
+  const c = data.contacts.find((x) => x.id === $('#tip-to').value);
+  if (!c) return toast('Add the person as a contact in Vault first, so the note can be sealed to them.');
+  b.disabled = true;
+  try {
+    const amount = TP.toWei($('#tip-amt').value), to = $('#tip-addr').value.trim();
+    st.textContent = 'Preparing and simulating the transfer…';
+    const p = await TP.prepare(to, amount);
+    st.textContent = 'Simulation passed. Confirm the transfer in your wallet.';
+    const tx = await TP.send(p);
+    st.textContent = 'Sent. Waiting for a block…';
+    const rc = await N.waitReceipt(tx);
+    if (rc.status !== '0x1') throw new Error('The transfer failed on chain. Nothing was sealed.');
+    const tip = { tx, from: p.from, to: to.toLowerCase(), amount: amount.toString(), chain: N.CHAIN.id };
+    const env = C.seal(me, [me, recipient(c)], { text: $('#tip-note').value.trim(), tip }, { kind: 'tip' });
+    c.wallet = to; (data.tips ||= []).unshift({ id: uid(), name: c.name, amount: tip.amount, tx, env, t: Date.now() });
+    $('#tip-note').value = ''; $('#tip-amt').value = ''; await save(); renderTips();
+    st.textContent = `Sent ${TP.fmt(amount)} QUILL.`;
+    copy(base() + '#e=' + env, `Tip sent. Sealed link copied: send it to ${c.name} over any app.`);
+  } catch (e) { st.textContent = e.message || 'Cancelled.'; }
+  finally { b.disabled = false; }
+});
+$('#tip-list').addEventListener('click', (e) => { const x = (data.tips || []).find((t) => t.id === e.target.dataset.tipcopy); if (x) copy(base() + '#e=' + x.env, 'Sealed tip link copied.'); });
 
 // ---------------- notary ----------------
 let ntHash = null, ntName = '', nvHash = null, ntTx = null;

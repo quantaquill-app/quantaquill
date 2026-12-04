@@ -1,6 +1,6 @@
 {
   "name": "quantaquill",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Private AI. Quantum-safe. A notebook, sealed rooms and time capsules with on-device AI and post-quantum encryption.",
   "scripts": {
     "build": "node build.mjs",
@@ -31,7 +31,9 @@
     "@noble/curves": "^2.4.0",
     "@noble/hashes": "^2.4.0",
     "@noble/post-quantum": "^0.7.1",
-    "esbuild": "^0.28.2"
+    "esbuild": "^0.28.2",
+    "poseidon-lite": "^0.3.0",
+    "snarkjs": "^0.7.6"
   },
   "private": true,
   "homepage": "https://quantaquill.com",
@@ -41,5 +43,9 @@
   },
   "bugs": {
     "url": "https://github.com/quantaquill-app/quantaquill/issues"
+  },
+  "devDependencies": {
+    "circom2": "^0.2.23",
+    "circomlib": "^2.0.5"
   }
 }

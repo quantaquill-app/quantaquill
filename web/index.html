@@ -253,6 +253,23 @@
         <div class="row"><button class="btn" id="h-link" type="button">Link wallet</button><button class="ul" id="h-unlink" type="button">Unlink</button><span class="mono note" id="h-info"></span></div>
         <p class="fine">Your encryption keys are never derived from the wallet: wallet signatures are not quantum-safe, your keys are. Perks are checked by this app on your device. Checking the balance sends your address to the public Robinhood Chain RPC.</p>
       </div>
+    <div class="card zkp" id="zk-card">
+      <div class="hold-top"><h3>ZK holder pass</h3><span class="hstate mono">Zero-knowledge · Groth16</span></div>
+      <p>Prove you hold at least 1,000,000 QUILL without showing which wallet is yours. The proof is made in this browser. Anyone can check a pass against the chain; nobody learns your address from it.</p>
+      <ol class="zsteps">
+        <li><b>Register once.</b> Your wallet signs a fixed message (no transaction) to make a private pass key on this device, then sends <b>0 QUILL</b> to your public pass key. Nothing moves; it only publishes the key. Simulated first.
+          <div class="row"><button class="btn small" id="zk-reg" type="button">Register pass key</button><span class="mono note" id="zk-reg-st"></span></div></li>
+        <li><b>Make a pass</b> for a purpose, like a room name. The same wallet always gets the same pass ID for the same purpose, so one holder counts once.
+          <div class="tipg zg"><label class="f"><span>Purpose</span><input id="zk-scope" placeholder="QUILL holders room" maxlength="120"></label><label class="f"><span>Message (optional)</span><input id="zk-msg" placeholder="Let me in" maxlength="200"></label></div>
+          <div class="row"><button class="btn small" id="zk-make" type="button">Make pass</button><span class="mono note" id="zk-make-st"></span></div></li>
+      </ol>
+      <div class="zv" id="zk-ver">
+        <h4>Check a pass</h4>
+        <div class="row wrapr"><input id="zk-in" class="grow mono" placeholder="Paste a pass link" spellcheck="false" autocomplete="off"><button class="btn ghost" id="zk-check" type="button">Check</button></div>
+        <div class="nv-out" id="zk-out" aria-live="polite"></div>
+      </div>
+      <p class="fine">Your wallet is hidden among all registered wallets that held 1,000,000 QUILL at the pass's block, so privacy grows with the number of registered holders; the check shows that number. Registering is public: it links your wallet to a pass key, but not to any pass you make. Proofs use Groth16 on BN254, which is not quantum-safe; the circuit and setup are in the repository.</p>
+    </div>
   </div>
 </section>
 
@@ -319,6 +336,19 @@
         </div>
         <div class="ai-out" id="r-ai"></div>
       </div>
+    </div>
+    <div class="card tipc" id="tip-card">
+      <div class="hold-top"><h3>Sealed tip</h3><span class="hstate mono">QUILL · Robinhood Chain</span></div>
+      <p>Send QUILL with a private note. The QUILL moves on chain in a normal transfer you sign in your wallet, simulated first, no approval. The note and the proof go in a sealed link only your contact can open, and opening it checks the transfer on chain.</p>
+      <div class="tipg">
+        <label class="f"><span>For</span><select id="tip-to"></select></label>
+        <label class="f"><span>Their wallet address</span><input id="tip-addr" class="mono" placeholder="0x…" spellcheck="false" autocomplete="off"></label>
+        <label class="f"><span>Amount (QUILL)</span><input id="tip-amt" inputmode="decimal" placeholder="1000" autocomplete="off"></label>
+      </div>
+      <label class="f"><span>Note, sealed</span><textarea id="tip-note" rows="3" maxlength="1000" placeholder="Thanks for the help today."></textarea></label>
+      <div class="row"><button class="btn" id="tip-go" type="button">Send tip</button><span class="mono note" id="tip-st"></span></div>
+      <ul class="list" id="tip-list"></ul>
+      <p class="fine">The chain proves the transfer happened. The ML-DSA-65 signature proves who wrote the note. The transfer itself is public on Robinhood Chain like any token transfer; only the note is private.</p>
     </div>
   </div>
   </div>
@@ -498,6 +528,8 @@
       <div class="faq-meta"><span class="mono" id="faq-n"></span></div><div class="ai-out" id="faq-ai"></div></header>
     <div class="faq">
       <details open><summary>What does quantum-safe actually mean here?</summary><p>Today’s chats and wallets mostly rely on elliptic-curve or RSA keys. A large quantum computer running Shor’s algorithm could break those. Quantaquill uses post-quantum encryption: it wraps every message with ML-KEM-768, a lattice-based scheme standardised by NIST in FIPS 203 for which no efficient quantum attack is known, combined with X25519 for today’s security.</p></details>
+      <details><summary>What is the ZK holder pass?</summary><p>A pass link that proves its maker held at least 1,000,000 QUILL, without showing which wallet. You register once by sending 0 QUILL to a pass key made from your wallet signature; then your browser makes a zero-knowledge proof that your key is in the holder group. Anyone can check a pass against the chain.</p></details>
+      <details><summary>What is a sealed tip?</summary><p>QUILL sent with a private note. The transfer is a normal token transfer you sign in your wallet; the note and the proof of the transfer are sealed so only your contact can read them, and opening the link checks the transfer on chain.</p></details>
       <details><summary>What does the Notary do?</summary><p>It proves a file existed at a point in time. The file is hashed in your browser with SHA-256 and only that 32-byte hash is written to Robinhood Chain, in a zero-value transaction to your own address. The file never leaves your device. Anyone can check it later with the file and the transaction hash.</p></details>
       <details><summary>What do QUILL holders get?</summary><p>Hold 1,000,000 QUILL and link your wallet on the Vault page. You get unlimited rooms and capsules (free keys hold 5 of each), the larger Qwen3 1.7B model on GPUs with 16-bit float support, and a Holder badge. Linking is a signed message, not a transaction: nothing moves and nothing is approved.</p></details>
       <details><summary>Does the AI send my notes anywhere?</summary><p>No. The model runs inside your browser on your own hardware. The only network traffic is the one-time download of public model files. You can watch it in the footer meter.</p></details>

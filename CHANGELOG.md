@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.0 — 2026-12-04
+
+- **Sealed tips** (Whisper page). Send QUILL with a private note: a plain ERC-20 transfer you sign in your wallet after the app simulates it (`eth_call` must return true, then `eth_estimateGas`). The note and the transaction proof are sealed to the contact's key; opening the link finds the matching QUILL `Transfer` in the receipt and shows whether it checks out.
+- **ZK holder pass** (Holders page). Prove you hold at least 1,000,000 QUILL without showing your wallet: Groth16 membership proof over a Poseidon Merkle tree of registered holders, rebuilt from QUILL's own Transfer events. Registration is a 0-QUILL transfer to your pass key. Circuit, keys and setup in `circuits/` and `zk/` (see `zk/README.md`).
+- The public RPC is retried with backoff when it rate-limits.
+
 ## 0.3.0 — 2026-12-04
 
 - **Notary** (`/notary`). Hash a file in the browser (SHA-256) and record only the hash on Robinhood Chain in a zero-value transaction to your own address: input = `0x51514e31` ("QQN1") + the 32-byte hash. No contract and nothing to approve; the wallet signs after the app simulates the transaction (`eth_estimateGas`) and shows the network fee. Anyone can check a file later with the file and the transaction hash; the block time is the timestamp.
