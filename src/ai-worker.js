@@ -16,7 +16,7 @@ const SYS = {
   ask: 'Answer the question using only the notes provided. If the notes do not contain the answer, say "Your notes don\'t say." Answer in at most 3 sentences.',
   reply: 'Draft a short, friendly reply (1 to 3 sentences) to the last message in this private conversation. Reply with the draft only.',
   recap: 'Summarize this private conversation in 2 to 3 short sentences.',
-  chat: 'You are a private assistant that runs entirely on the user\'s own device. Nothing they type leaves it. Be clear, warm and concise: usually under 120 words. Plain text, no markdown headings. If you are not sure about a fact, say so instead of guessing.',
+  chat: 'You are a helpful assistant. Do exactly what the user asks. Answer directly and briefly, in plain text.',
   letter: 'Help the user write a short letter to be opened in the future. Use the user\'s notes as the content. Keep their facts. Warm, simple English. At most 120 words. Reply with the letter only.',
 };
 // One worked example per task keeps small models on track.
@@ -44,8 +44,9 @@ self.onmessage = async ({ data: m }) => {
       const streamer = new TextStreamer(llm.tokenizer, { skip_prompt: true, callback_function: (t) => self.postMessage({ type: 'token', id: m.id, t }) });
       const shot = SHOT[m.task] ? [{ role: 'user', content: SHOT[m.task][0] }, { role: 'assistant', content: SHOT[m.task][1] }] : [];
       const text = SHOT[m.task] ? 'Note:\n' + m.text.slice(0, 6000) : m.text.slice(0, 6000);
+      const chatShot = m.task === 'chat' ? [{ role: 'user', content: 'Write a short message telling my friend I will be 10 minutes late.' }, { role: 'assistant', content: 'Hi! Sorry, I am running about 10 minutes late. I will be there soon.' }] : [];
       const turns = Array.isArray(m.history) ? m.history.slice(-8).map((x) => ({ role: x.role === 'assistant' ? 'assistant' : 'user', content: String(x.content).slice(0, 2000) })) : [];
-      const out = await llm([{ role: 'system', content: SYS[m.task] }, ...shot, ...turns, { role: 'user', content: text }], { max_new_tokens: m.max || 220, do_sample: false, repetition_penalty: m.task === 'chat' ? 1.1 : 1, streamer });
+      const out = await llm([{ role: 'system', content: SYS[m.task] }, ...shot, ...chatShot, ...turns, { role: 'user', content: text }], { max_new_tokens: m.max || 220, do_sample: false, streamer });
       return reply({ ok: true, out: out[0].generated_text.at(-1).content.trim() });
     }
   } catch (e) { reply({ ok: false, error: String(e && e.message || e) }); }

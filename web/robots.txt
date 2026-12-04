@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://quantaquill.com/sitemap.xml

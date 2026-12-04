@@ -6,7 +6,21 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' https://huggingface.co https://*.hf.co; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <title>Quantaquill · Private AI. Quantum-safe.</title>
-<meta name="description" content="A notebook, private rooms and time capsules with an AI that runs on your own device. Everything is sealed with post-quantum encryption (ML-KEM-768 + X25519, ML-DSA-65).">
+<meta name="description" content="Private AI that runs on your own device, with a notebook, private rooms and time capsules. Everything is sealed with post-quantum encryption (ML-KEM-768 + X25519, ML-DSA-65).">
+<link rel="canonical" href="https://quantaquill.com/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Quantaquill">
+<meta property="og:title" content="Quantaquill · Private AI. Quantum-safe.">
+<meta property="og:description" content="An AI that runs on your own device, plus notes, rooms and time capsules sealed with post-quantum encryption. No accounts, no server holding your data.">
+<meta property="og:url" content="https://quantaquill.com/">
+<meta property="og:image" content="https://quantaquill.com/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Quantaquill · Private AI. Quantum-safe.">
+<meta name="twitter:description" content="An AI that runs on your own device, plus notes, rooms and time capsules sealed with post-quantum encryption.">
+<meta name="twitter:image" content="https://quantaquill.com/og.png">
+<meta name="theme-color" content="#f2eee5">
 <link rel="stylesheet" href="style.css">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23151412'/%3E%3Ccircle cx='15' cy='15' r='7.5' stroke='%23f2eee5' stroke-width='3' fill='none'/%3E%3Cpath d='M19 19l7 7' stroke='%23e2432a' stroke-width='3.4' stroke-linecap='round'/%3E%3C/svg%3E">
 </head>
@@ -169,7 +183,7 @@
         <p class="mono note">The first message downloads the model once (public files, cached after). From then on, try it with Wi‑Fi off.</p>
       </aside>
     </div>
-    <template id="pai-empty"><div class="pai-start"><p class="mono">Try one</p><button type="button" class="starter" data-starter>Explain post-quantum encryption in three sentences.</button><button type="button" class="starter" data-starter>Write a short, polite message saying I will be 20 minutes late.</button><button type="button" class="starter" data-starter>Give me five names for a reading club.</button><button type="button" class="starter" data-starter>Turn this into a checklist: pack bag, charge phone, buy water, print ticket.</button></div></template>
+    <template id="pai-empty"><div class="pai-start"><p class="mono">Try one</p><button type="button" class="starter" data-starter>What does quantum-safe mean here?</button><button type="button" class="starter" data-starter>Give me five names for a reading club.</button><button type="button" class="starter" data-starter>Turn this into a checklist: pack bag, charge phone, buy water, print ticket.</button></div></template>
   </div>
 </section>
 
@@ -428,7 +442,7 @@
       <div class="faq-tool"><input id="faq-q" placeholder="Search, or ask anything about Quantaquill" maxlength="200"><button class="btn" id="faq-ask" type="button">Ask the on-device AI</button></div>
       <div class="faq-meta"><span class="mono" id="faq-n"></span></div><div class="ai-out" id="faq-ai"></div></header>
     <div class="faq">
-      <details open><summary>What does quantum-safe actually mean here?</summary><p>Today’s chats and wallets mostly rely on elliptic-curve or RSA keys. A large quantum computer running Shor’s algorithm could break those. Quantaquill wraps every message with ML-KEM-768, a lattice-based scheme standardised by NIST in FIPS 203 for which no efficient quantum attack is known, combined with X25519 for today’s security.</p></details>
+      <details open><summary>What does quantum-safe actually mean here?</summary><p>Today’s chats and wallets mostly rely on elliptic-curve or RSA keys. A large quantum computer running Shor’s algorithm could break those. Quantaquill uses post-quantum encryption: it wraps every message with ML-KEM-768, a lattice-based scheme standardised by NIST in FIPS 203 for which no efficient quantum attack is known, combined with X25519 for today’s security.</p></details>
       <details><summary>Does the AI send my notes anywhere?</summary><p>No. The model runs inside your browser on your own hardware. The only network traffic is the one-time download of public model files. You can watch it in the footer meter.</p></details>
       <details><summary>Where are my notes and messages stored?</summary><p>Notes live encrypted in your browser’s storage on this device. Messages and capsules live inside the links you send. There is no Quantaquill server holding any of it.</p></details>
       <details><summary>What happens if I lose my recovery code?</summary><p>If this browser’s data is cleared and you have no recovery code, your key and notes are gone for good. Write the code on paper and keep it somewhere safe. Never screenshot it or paste it into a chat.</p></details>

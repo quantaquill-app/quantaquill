@@ -9,7 +9,7 @@ await esbuild.build({ ...common, entryPoints: ['src/ai-worker.js'], outfile: out
 for (const f of fs.readdirSync('node_modules/onnxruntime-web/dist').filter((f) => /^ort-wasm-simd-threaded(\.jsep)?\.(wasm|mjs)$/.test(f))) fs.copyFileSync('node_modules/onnxruntime-web/dist/' + f, out + '/ort/' + f);
 const F = { 'newsreader-500': 'newsreader/files/newsreader-latin-500-normal', 'newsreader-500i': 'newsreader/files/newsreader-latin-500-italic', 'schibsted-400': 'schibsted-grotesk/files/schibsted-grotesk-latin-400-normal', 'schibsted-600': 'schibsted-grotesk/files/schibsted-grotesk-latin-600-normal', 'spline-400': 'spline-sans-mono/files/spline-sans-mono-latin-400-normal' };
 for (const [k, v] of Object.entries(F)) fs.copyFileSync(`node_modules/@fontsource/${v}.woff2`, `${out}/fonts/${k}.woff2`);
-for (const f of ['index.html', 'style.css', 'sw.js']) fs.copyFileSync('web/' + f, out + '/' + f);
+for (const f of ['index.html', 'style.css', 'sw.js', 'og.png', 'robots.txt', 'sitemap.xml']) fs.copyFileSync('web/' + f, out + '/' + f);
 fs.writeFileSync(out + '/.nojekyll', '');
 // Build manifest: SHA-256 of every shipped file, so anyone can rebuild from source and compare.
 import crypto from 'crypto';

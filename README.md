@@ -1,6 +1,6 @@
 # Quantaquill
 
-**Private AI. Quantum-safe.**
+**Private AI. Quantum-safe.** Live at **[quantaquill.com](https://quantaquill.com)**.
 
 A notebook, sealed rooms and time capsules with an AI that runs on your own device. Everything you save or send is sealed with post-quantum encryption. There are no accounts and no server that stores your notes or messages.
 
@@ -16,6 +16,10 @@ A notebook, sealed rooms and time capsules with an AI that runs on your own devi
 | Capsule | Sealed letter with an open date inside the signed header. | `src/app.js` |
 | Seal lab | Make keys, seal, attack with a wrong key, flip one bit, watch it fail. | `src/tools.js` |
 | Envelope check, passphrase test, live connections, build check, benchmark | Working tools on the Proof and Speed pages. | `src/tools.js` |
+
+## Built in the open
+
+The live site is built from this repository by GitHub Actions (`.github/workflows/pages.yml`) and published to GitHub Pages. The build is reproducible: `npm ci && npm run build` writes `dist/build.json` with the SHA-256 of every file, and the **Proof** page on the live site hashes the code your browser is running and compares it with that manifest.
 
 ## Cryptography
 

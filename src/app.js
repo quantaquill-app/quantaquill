@@ -474,6 +474,22 @@ function paiRender() {
   log.innerHTML = chat.map((m, i) => `<div class="msg ${m.role === 'user' ? 'me' : 'bot'}"><span class="mby mono">${m.role === 'user' ? 'You' : 'On-device AI'}</span><div class="txt" data-i="${i}">${esc(m.content)}</div></div>`).join('');
   log.scrollTop = log.scrollHeight;
 }
+const TOPIC = /\b(quantum|post-quantum|quantum-safe|quantum-resistant|crypto\w*|encrypt\w*|decrypt\w*|lattice\w*|kyber|ml-kem|ml-dsa|x25519|shor'?s?|grover'?s?|rsa|elliptic|signatures?|keys?|passphrases?|seed|recovery|privacy|secure|security|servers?|stored?|quantaquill|capsules?|whisper|journal|vault|wallet|token|browsers?|audit\w*)\b/i;
+const mw = (s) => words(s).flatMap((w) => w.split('-')).filter((w) => w.length > 3);
+function paiFacts(q) {
+  if (!TOPIC.test(q)) return '';
+  const qw = new Set(mw(q).filter((w) => !['what','does','this','that','with','have','from','your','will','when','which','there','about','explain','tell','sentences','three','quantaquill'].includes(w)));
+  const items = [...document.querySelectorAll('.faq details')].map((d) => d.querySelector('p').textContent.trim());
+  const ranked = items.map((t) => [new Set(mw(t).filter((w) => qw.has(w))).size, t]).sort((a, b) => b[0] - a[0]);
+  const top = ranked.filter(([n]) => n > 0).slice(0, 1).map(([, t]) => t);
+  return (top.length ? top : [items[0]]).join('\n');
+}
+function paiGround(out, facts) {
+  const sn = new Set(nums(facts));
+  const keep = sentences(out || '').filter((l) => !nums(l).some((n) => !sn.has(n)) && grounded(l, facts));
+  if (keep.length && keep.length >= sentences(out || '').length * 0.6) return keep.join(' ');
+  return facts + '\n\n(From Quantaquill\'s own FAQ, word for word. The AI answer did not match these facts, so it was not shown.)';
+}
 async function paiSend(text) {
   text = text.trim();
   if (!text || chatBusy) return;
@@ -486,12 +502,15 @@ async function paiSend(text) {
     await ensureAI();
     const t0 = performance.now();
     let first = true, chunks = 0, tFirst = 0;
-    const out = await ai('chat', text, (t) => {
+    // Questions about crypto or Quantaquill get the site's own FAQ as facts, and the answer is checked against them.
+    const facts = paiFacts(text);
+    const prompt = facts ? `Facts:\n${facts}\n\nAnswer the question in 2 to 4 sentences using only these facts.\nQuestion: ${text}` : text;
+    const out = await ai('chat', prompt, (t) => {
       if (first) { chat[chat.length - 1].content = ''; first = false; tFirst = performance.now(); }
       chunks++; chat[chat.length - 1].content += t; const b = box(); if (b) { b.textContent = chat[chat.length - 1].content; $('#pai-log').scrollTop = 1e9; }
-    }, 320, history);
+    }, 320, aiInfo && /1\.5B/.test(aiInfo.model) ? history : []); // the 0.5B model mixes up earlier turns, so it answers each message on its own
     const t1 = performance.now();
-    chat[chat.length - 1].content = out || '(no answer)';
+    chat[chat.length - 1].content = facts ? paiGround(out, facts) : (out || '(no answer)');
     const reqs = performance.getEntriesByType('resource').filter((r) => r.startTime >= t0 && r.startTime <= t1);
     const hosts = [...new Set(reqs.map((r) => { try { return new URL(r.name).host; } catch { return r.name; } }))];
     paiMeter({
