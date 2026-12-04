@@ -1,0 +1,26 @@
+{
+  "name": "quantaquill",
+  "version": "0.1.0",
+  "description": "Private AI. Quantum-safe. A notebook, sealed rooms and time capsules with on-device AI and post-quantum encryption.",
+  "main": "index.js",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "e2e": "node e2e.cjs"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "MIT",
+  "type": "module",
+  "dependencies": {
+    "@fontsource/newsreader": "^5.3.0",
+    "@fontsource/schibsted-grotesk": "^5.3.0",
+    "@fontsource/spline-sans-mono": "^5.3.0",
+    "@huggingface/transformers": "^3.8.1",
+    "@noble/ciphers": "^2.4.0",
+    "@noble/hashes": "^2.4.0",
+    "@noble/post-quantum": "^0.7.1",
+    "esbuild": "^0.28.2"
+  },
+  "private": true
+}

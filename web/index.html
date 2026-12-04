@@ -1,0 +1,501 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' https://huggingface.co https://*.hf.co; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Quantaquill · Private AI. Quantum-safe.</title>
+<meta name="description" content="A notebook, private rooms and time capsules with an AI that runs on your own device. Everything is sealed with post-quantum encryption (ML-KEM-768 + X25519, ML-DSA-65).">
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23151412'/%3E%3Ccircle cx='15' cy='15' r='7.5' stroke='%23f2eee5' stroke-width='3' fill='none'/%3E%3Cpath d='M19 19l7 7' stroke='%23e2432a' stroke-width='3.4' stroke-linecap='round'/%3E%3C/svg%3E">
+</head>
+<body>
+<canvas id="drift" aria-hidden="true"></canvas>
+<header class="nav wrap">
+  <a class="brand" href="#/">Quantaquill</a>
+  <nav class="links">
+    <a href="#/ai" data-nav="ai" class="hot">Private AI</a>
+    <a href="#/notebook" data-nav="notebook">Journal</a>
+    <a href="#/rooms" data-nav="rooms">Whisper</a>
+    <a href="#/capsule" data-nav="capsule">Capsule</a>
+    <span class="sep" aria-hidden="true"></span>
+    <a href="#/how" data-nav="how">Lab</a>
+    <a href="#/security" data-nav="security">Proof</a>
+    <a href="#/faq" data-nav="faq">Ask</a>
+    <a href="#/bench" data-nav="bench">Speed</a>
+  </nav>
+  <button class="who" id="who" type="button">Locked</button>
+</header>
+
+<main id="app">
+
+<!-- HOME -->
+<section class="view" data-view="home">
+  <div class="hero wrap">
+    <div class="copy">
+      <div class="eb">On-device AI · Post-quantum encryption</div>
+      <h1><span class="ln"><span>Private AI.</span></span><span class="ln"><em>Quantum-safe.</em></span></h1>
+      <p class="lede">A notebook, private rooms and time capsules with an AI that runs on your own device. Everything you save or send is sealed with post-quantum encryption, so it stays private even after quantum computers arrive.</p>
+      <div class="cta"><a class="btn" href="#/ai">Try Private AI</a><a class="ul" href="#/keys">Create your key</a></div>
+    </div>
+    <div class="orb">
+      <canvas id="lattice" aria-label="A rotating 3D lattice with a hidden key point"></canvas>
+      <p class="orb-cap mono">ML-KEM hides your key in a lattice like this, with a little noise on every point, in 768 dimensions instead of 3. Finding it is believed to be hard even for a quantum computer. Drag to turn it.</p>
+    </div>
+  </div>
+
+  <div class="marquee" id="mq" aria-hidden="true"></div>
+
+  <section class="pipe wrap" id="see">
+    <div class="pipe-copy">
+      <div class="eb">What a server would see</div>
+      <h2>Words in. <em>Noise out.</em></h2>
+      <p>Type below. Every letter is sealed in your browser before it goes anywhere. The middle of the line is all a cloud, a chat app or an attacker ever gets.</p>
+      <label class="try"><span>Type anything</span><input id="live-in" maxlength="140" value="Meet me at nine. Bring the signed contract." autocomplete="off" spellcheck="false"></label>
+      <div class="meta mono" id="live-meta"></div>
+      <div class="ok">Only you hold the key.</div>
+    </div>
+    <div class="pipe-art">
+      <canvas id="pipe" aria-label="Letters turning into sealed bytes and back"></canvas>
+      <pre id="live-out" aria-live="polite"></pre>
+    </div>
+  </section>
+
+  <div class="rule wrap"></div>
+
+  <section class="threads" id="web">
+    <canvas id="threads" aria-label="Thousands of threads woven into a moving lattice"></canvas>
+    <div class="threads-copy wrap">
+      <div class="eb">Every key on every chain</div>
+      <h2>Millions of wallets.<br><em>One kind of thread.</em></h2>
+      <p>Picture every wallet as a thread. Almost all of them are tied with elliptic-curve keys, and a large quantum computer running Shor's algorithm could pull any of them loose. Your Quantaquill key is woven from a different problem, one with no known quantum attack.</p>
+      <p class="fine mono">Illustration. Move your cursor through the threads.</p>
+    </div>
+  </section>
+
+  <div class="rule wrap"></div>
+
+  <section class="hn wrap" id="attack">
+    <div class="hn-copy">
+      <div class="eb">Harvest now, decrypt later</div>
+      <h2>Your messages are being saved <em>for later.</em></h2>
+      <p>Anyone can record encrypted traffic today and keep it. When a large quantum computer exists, Shor's algorithm breaks the RSA and elliptic-curve keys that protect almost every chat and cloud drive now. Quantaquill uses a lattice-based key exchange that has no known quantum attack.</p>
+      <button class="btn" id="attack-run" type="button">Run the attack</button>
+      <p class="fine">Illustration only. No quantum computer is involved; the left side shows what Shor's algorithm would do to elliptic-curve keys, the right side is real ML-KEM-768 + X25519 ciphertext from your browser.</p>
+    </div>
+    <div class="duel">
+      <div class="lane" id="lane-old">
+        <div class="lane-h"><span>Today's standard</span><span class="mono">X25519 / RSA-2048</span></div>
+        <pre class="cipher"></pre>
+        <div class="verdict mono">Waiting</div>
+      </div>
+      <div class="lane" id="lane-new">
+        <div class="lane-h"><span>Quantaquill</span><span class="mono">ML-KEM-768 + X25519</span></div>
+        <pre class="cipher"></pre>
+        <div class="verdict mono">Waiting</div>
+      </div>
+    </div>
+  </section>
+
+  <div class="rule wrap"></div>
+
+  <section class="products wrap" id="how">
+    <div class="eb">Three tools, one key</div>
+    <a class="prod" href="#/notebook"><span class="num mono">01</span><div><h3>Journal</h3><p>Write freely. The AI summarises, titles and tidies your notes on this device. Notes are encrypted before they touch storage. Share one by sealing it to a friend's key.</p></div><svg class="art a-note" viewBox="0 0 200 120" aria-hidden="true"><rect x="20" y="10" width="160" height="100" fill="#fbf9f4" stroke="#151412" stroke-width="1.5"/><g class="plain"><text x="34" y="38">Ship the notebook</text><text x="34" y="58">Rooms next week</text><text x="34" y="78">Budget 1,200</text></g><g class="hexed"><text x="34" y="38">9f3a 0c7e 51d2 b8</text><text x="34" y="58">e104 7a9c 33f0 6d</text><text x="34" y="78">c2b9 18ee 4a07 f5</text></g><rect class="scan" x="20" y="10" width="4" height="100" fill="#e2432a"/></svg><span class="go">Open</span></a>
+    <a class="prod" href="#/rooms"><span class="num mono">02</span><div><h3>Whisper</h3><p>Private conversations, sealed end to end for every member. Send the sealed link over any app you like. The app that carries it can't read it, and neither can we.</p></div><svg class="art a-rooms" viewBox="0 0 200 120" aria-hidden="true"><path id="ra" d="M40 90 Q100 0 160 90" fill="none" stroke="#151412" stroke-opacity=".3" stroke-dasharray="3 5"/><path id="rb" d="M160 90 Q100 120 40 90" fill="none" stroke="#151412" stroke-opacity=".3" stroke-dasharray="3 5"/><path id="rc" d="M100 26 L160 90" fill="none" stroke="#151412" stroke-opacity=".3" stroke-dasharray="3 5"/><g class="env"><circle r="4.5" fill="#e2432a"/><animateMotion dur="2.6s" repeatCount="indefinite"><mpath href="#ra"/></animateMotion></g><g class="env"><circle r="4.5" fill="#151412"/><animateMotion dur="2.6s" begin="1.3s" repeatCount="indefinite"><mpath href="#rb"/></animateMotion></g><g class="env"><circle r="4.5" fill="#e2432a"/><animateMotion dur="2s" begin=".6s" repeatCount="indefinite"><mpath href="#rc"/></animateMotion></g><circle cx="40" cy="90" r="11" fill="#f2eee5" stroke="#151412" stroke-width="1.5"/><circle cx="160" cy="90" r="11" fill="#f2eee5" stroke="#151412" stroke-width="1.5"/><circle cx="100" cy="26" r="11" fill="#151412"/></svg><span class="go">Open</span></a>
+    <a class="prod" href="#/capsule"><span class="num mono">03</span><div><h3>Capsule</h3><p>Write to someone in the future. Seal it today with a key that a quantum computer can't break, signed and dated, to be opened on the day you choose.</p></div><svg class="art a-cap" viewBox="0 0 200 120" aria-hidden="true"><circle cx="100" cy="60" r="44" fill="none" stroke="#151412" stroke-opacity=".2" stroke-width="6"/><circle class="ring" cx="100" cy="60" r="44" fill="none" stroke="#e2432a" stroke-width="6" stroke-dasharray="276" stroke-dashoffset="276" transform="rotate(-90 100 60)"/><g class="hand"><line x1="100" y1="60" x2="100" y2="28" stroke="#151412" stroke-width="2"/></g><g class="hand2"><line x1="100" y1="60" x2="122" y2="60" stroke="#151412" stroke-width="3"/></g><circle cx="100" cy="60" r="4" fill="#151412"/><rect x="88" y="96" width="24" height="16" fill="#151412"/><path d="M93 96 v-6 a7 7 0 0 1 14 0 v6" fill="none" stroke="#151412" stroke-width="2"/></svg><span class="go">Open</span></a>
+  </section>
+
+  <section class="facts wrap">
+    <div><b class="mono" id="f-card" data-count="3168">0</b><span>bytes in your public key card</span></div>
+    <div><b class="mono">0</b><span>servers that store your notes or messages</span></div>
+    <div><b class="mono">0 B</b><span>of your writing sent to any AI service</span></div>
+    <div><b class="mono">FIPS 203 · 204</b><span>NIST post-quantum standards inside</span></div>
+  </section>
+
+  <section class="quote wrap"><p>“Privacy that expires <em>isn’t privacy.</em>”</p><span class="mono">Messages sealed today should still be private in 2045.</span></section>
+
+  <section class="compare wrap">
+    <div class="eb">The difference</div>
+    <h2>Not another cloud <em>with a lock icon.</em></h2>
+    <table class="spec cmp">
+      <thead><tr><th></th><th>Typical cloud notes</th><th>Typical encrypted chat</th><th class="us">Quantaquill</th></tr></thead>
+      <tbody>
+        <tr><td>AI runs on your device</td><td>No, text goes to a server</td><td>Rarely</td><td class="us">Yes</td></tr>
+        <tr><td>Post-quantum key exchange</td><td>No</td><td>Some</td><td class="us">ML-KEM-768 + X25519</td></tr>
+        <tr><td>Post-quantum signatures</td><td>No</td><td>No</td><td class="us">ML-DSA-65</td></tr>
+        <tr><td>A company server holds your data</td><td>Yes</td><td>Yes, encrypted</td><td class="us">No server at all</td></tr>
+        <tr><td>Account, email or phone needed</td><td>Yes</td><td>Usually</td><td class="us">No</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section class="uses wrap">
+    <div class="eb">Made for</div>
+    <h2>Things that should <em>stay between you.</em></h2>
+    <div class="grid3">
+      <div class="card"><span class="num mono">A</span><h3>Founders and teams</h3><p>Deal notes, plans and numbers that must not leak today or in ten years.</p></div>
+      <div class="card"><span class="num mono">B</span><h3>Families</h3><p>Letters for a child’s eighteenth birthday, sealed now and opened then.</p></div>
+      <div class="card"><span class="num mono">C</span><h3>Writers and researchers</h3><p>Drafts, sources and interviews with an AI helper that never phones home.</p></div>
+    </div>
+  </section>
+
+  <section class="cta-band wrap"><h3>Your words, sealed for the next fifty years.</h3><div class="row"><a class="btn" href="#/keys">Create your key</a><a class="ul" href="#/how">Try the Lab</a></div></section>
+
+</section>
+
+<!-- KEYS / SETUP -->
+<!-- PRIVATE AI -->
+<section class="view" data-view="ai">
+  <div class="page wrap">
+    <header class="phead"><div class="eb">00 · Private AI</div><h2 class="pt">An AI that <em>never phones home.</em></h2><p class="plede">Chat with a language model that runs inside this browser tab. What you type and what it answers never leave this device. No account, no key needed to start.</p><ul class="ppoints"><li><b>Runs here</b><span>Qwen2.5 on your GPU, or your CPU if there is no GPU.</span></li><li><b>Measured, not promised</b><span>The meter counts every network request while it answers.</span></li><li><b>Nothing kept</b><span>The chat lives in this tab. Save it to your Journal only if you want, encrypted.</span></li></ul></header>
+    <div class="pai">
+      <div class="pai-chat">
+        <div class="pai-log" id="pai-log" aria-live="polite"></div>
+        <form class="pai-form" id="pai-form"><textarea id="pai-in" rows="2" maxlength="2000" placeholder="Ask anything. It stays on this device."></textarea><button class="btn" id="pai-send" type="submit">Send</button></form>
+        <div class="pai-tools"><button class="chip" id="pai-clear" type="button">Clear chat</button><button class="chip ink" id="pai-save" type="button">Save to Journal, encrypted</button><span class="mono note">A small model on your device. It can be wrong, so check facts that matter.</span></div>
+      </div>
+      <aside class="pai-proof" id="pai-proof">
+        <div class="eb">Live privacy meter</div>
+        <dl>
+          <dt>Model</dt><dd id="pai-model">Not loaded yet</dd>
+          <dt>Runs on</dt><dd id="pai-dev">Loads on first message</dd>
+          <dt>Requests while answering</dt><dd class="big" id="pai-req">–</dd>
+          <dt>Your text sent</dt><dd id="pai-sent">–</dd>
+          <dt>Last answer</dt><dd id="pai-speed">–</dd>
+        </dl>
+        <p class="pv" id="pai-verdict">Send a message. The meter fills in from your browser's own network log.</p>
+        <p class="mono note">The first message downloads the model once (public files, cached after). From then on, try it with Wi‑Fi off.</p>
+      </aside>
+    </div>
+    <template id="pai-empty"><div class="pai-start"><p class="mono">Try one</p><button type="button" class="starter" data-starter>Explain post-quantum encryption in three sentences.</button><button type="button" class="starter" data-starter>Write a short, polite message saying I will be 20 minutes late.</button><button type="button" class="starter" data-starter>Give me five names for a reading club.</button><button type="button" class="starter" data-starter>Turn this into a checklist: pack bag, charge phone, buy water, print ticket.</button></div></template>
+  </div>
+</section>
+
+
+<section class="view" data-view="keys">
+  <div class="page wrap">
+    <header class="phead"><div class="eb">Vault</div><h2 class="pt">One key. <em>Yours alone.</em></h2><p class="plede">Quantaquill has no accounts and no passwords on a server. You hold a single 32-byte key made in this browser. Your public key card lets people seal things to you; the recovery code brings everything back on a new device.</p></header>
+
+    <div id="k-new" class="card hide">
+      <h3>Create your key</h3>
+      <p>Your key is 32 random bytes made in this browser. It never leaves the device unless you export the backup. Pick a passphrase to lock it here.</p>
+      <label class="f"><span>Passphrase (at least 10 characters)</span><input id="k-pass" type="password" autocomplete="new-password"></label>
+      <label class="f"><span>Repeat it</span><input id="k-pass2" type="password" autocomplete="new-password"></label>
+      <div class="row"><button class="btn" id="k-create" type="button">Create key</button><button class="ul" id="k-restore-show" type="button">I have a backup</button></div>
+      <div id="k-restore" class="hide">
+        <label class="f"><span>Recovery code (64 characters)</span><input id="k-code" autocomplete="off" spellcheck="false"></label>
+        <button class="btn ghost" id="k-restore-go" type="button">Restore</button>
+      </div>
+    </div>
+
+    <div id="k-unlock" class="card hide">
+      <h3>Unlock</h3>
+      <p>Your key is stored here, locked with your passphrase.</p>
+      <label class="f"><span>Passphrase</span><input id="u-pass" type="password" autocomplete="current-password"></label>
+      <div class="row"><button class="btn" id="u-go" type="button">Unlock</button><button class="ul danger" id="u-wipe" type="button">Erase this device</button></div>
+    </div>
+
+    <div id="k-ready" class="hide">
+      <div class="grid2">
+        <div class="card">
+          <h3>Your key card</h3>
+          <p>This is public. Give it to people so they can seal things to you. Check the fingerprint with them over a call.</p>
+          <div class="fp mono" id="my-fp"></div>
+          <div class="row"><button class="btn" id="card-copy" type="button">Copy key card</button><button class="ul" id="card-link" type="button">Copy as link</button></div>
+        </div>
+        <div class="card">
+          <h3>Backup</h3>
+          <p>If this browser is cleared, the recovery code is the only way back. Write it on paper. Don't screenshot it and don't paste it into chats.</p>
+          <div class="row"><button class="btn ghost" id="code-show" type="button">Show recovery code</button><button class="ul" id="lock-now" type="button">Lock now</button></div>
+          <div class="code mono hide" id="code-box"></div>
+        </div>
+      </div>
+      <div class="card">
+        <h3>Contacts</h3>
+        <p>Paste a friend's key card to add them.</p>
+        <div class="row wrapr"><input id="c-name" placeholder="Name" maxlength="40"><input id="c-card" class="grow mono" placeholder="Key card" spellcheck="false"><button class="btn" id="c-add" type="button">Add</button></div>
+        <ul class="list" id="c-list"></ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- NOTEBOOK -->
+<section class="view" data-view="notebook">
+  <div class="page wrap">
+<header class="phead"><div class="eb">01 · Journal</div><h2 class="pt">A notebook that <em>keeps quiet.</em></h2><p class="plede">Write anything. Your notes are encrypted on this device before they are stored, and the AI that helps you runs here too. Nothing you type is sent to a server.</p><ul class="ppoints"><li><b>Encrypted at rest</b><span>AES-256-GCM with a key only your seed can make.</span></li><li><b>On-device AI</b><span>Summaries, titles and clean-ups without a cloud.</span></li><li><b>Share sealed</b><span>Send one note to one person, quantum-safe.</span></li></ul></header>
+    <div class="card gate hide"><h3>Your key comes first.</h3><p>Everything here is sealed with your own key. Create one in a few seconds, or unlock the one already on this device.</p><div class="row"><a class="btn" href="#/keys" data-gate>Create or unlock your key</a><a class="ul" href="#/how">Try the Lab</a></div></div>
+    <div class="app-area">
+    <div class="nb">
+      <aside class="nb-list">
+        <button class="btn small" id="n-new" type="button">New note</button>
+        <ul id="n-list"></ul>
+        <div class="ask">
+          <h4>Ask your notes</h4>
+          <input id="n-ask" placeholder="What did I decide about…" maxlength="200">
+          <div class="ai-out mono" id="n-ask-out"></div>
+        </div>
+      </aside>
+      <div class="nb-edit">
+        <input id="n-title" class="title" placeholder="Untitled" maxlength="120">
+        <textarea id="n-body" placeholder="Start writing. Saved encrypted as you type."></textarea>
+        <div class="tools">
+          <span class="saved mono" id="n-saved"></span>
+          <span class="spacer"></span>
+          <button class="chip" data-ai="summarize" type="button">Summarise</button>
+          <button class="chip" data-ai="title" type="button">Suggest title</button>
+          <button class="chip" data-ai="tidy" type="button">Tidy up</button>
+          <button class="chip ink" id="n-share" type="button">Seal &amp; share</button>
+          <button class="chip" id="n-del" type="button">Delete</button>
+        </div>
+        <div class="ai-out" id="n-ai"></div>
+        <details class="stored"><summary class="mono">How this note is stored</summary><pre id="n-stored"></pre></details>
+      </div>
+    </div>
+  </div>
+  </div>
+</section>
+
+<!-- ROOMS -->
+<section class="view" data-view="rooms">
+  <div class="page wrap">
+<header class="phead"><div class="eb">02 · Whisper</div><h2 class="pt">Talk where <em>only you two can listen.</em></h2><p class="plede">Every message is sealed to each member’s key and signed by you. Send the sealed link over any app you already use. That app carries it but cannot read it.</p><ul class="ppoints"><li><b>End to end</b><span>Each member gets their own ML-KEM-768 + X25519 wrap.</span></li><li><b>Signed</b><span>ML-DSA-65 proves who wrote it and that nothing changed.</span></li><li><b>Any channel</b><span>Email, DMs, any chat app. The link is the message.</span></li></ul></header>
+    <div class="card gate hide"><h3>Your key comes first.</h3><p>Everything here is sealed with your own key. Create one in a few seconds, or unlock the one already on this device.</p><div class="row"><a class="btn" href="#/keys" data-gate>Create or unlock your key</a><a class="ul" href="#/how">Try the Lab</a></div></div>
+    <div class="app-area">
+    <div class="nb">
+      <aside class="nb-list">
+        <button class="btn small" id="r-new" type="button">New room</button>
+        <ul id="r-list"></ul>
+        <div class="ask">
+          <h4>Received a sealed link?</h4>
+          <input id="r-paste" class="mono" placeholder="Paste it here" spellcheck="false">
+        </div>
+      </aside>
+      <div class="nb-edit">
+        <div class="room-h"><h3 id="r-name">No room yet</h3><span class="mono" id="r-members"></span></div>
+        <div class="thread" id="r-thread"><p class="empty">Create a room with one or more contacts. Each message is sealed to every member's key and signed by you.</p></div>
+        <textarea id="r-msg" class="msg" placeholder="Write a message"></textarea>
+        <div class="tools">
+          <button class="chip" data-rai="reply" type="button">Draft reply</button>
+          <button class="chip" data-rai="recap" type="button">Recap</button>
+          <span class="spacer"></span>
+          <button class="chip ink" id="r-send" type="button">Seal &amp; copy link</button>
+        </div>
+        <div class="ai-out" id="r-ai"></div>
+      </div>
+    </div>
+  </div>
+  </div>
+</section>
+
+<!-- CAPSULE -->
+<section class="view" data-view="capsule">
+  <div class="page wrap">
+<header class="phead"><div class="eb">03 · Capsule</div><h2 class="pt">Write to <em>the future.</em></h2><p class="plede">Seal a letter today for a birthday, a graduation or a year from now. It is encrypted with a key a quantum computer can’t break, signed and dated, and waits until the day you choose.</p><ul class="ppoints"><li><b>Quantum-safe</b><span>Built for letters that must stay private for decades.</span></li><li><b>Signed and dated</b><span>The open date is part of the signed envelope.</span></li><li><b>For you or someone else</b><span>Seal it to your own key or a friend’s.</span></li></ul></header>
+    <div class="card gate hide"><h3>Your key comes first.</h3><p>Everything here is sealed with your own key. Create one in a few seconds, or unlock the one already on this device.</p><div class="row"><a class="btn" href="#/keys" data-gate>Create or unlock your key</a><a class="ul" href="#/how">Try the Lab</a></div></div>
+    <div class="app-area">
+    <div class="grid2">
+      <div class="card">
+        <label class="f"><span>For</span><select id="cap-to"></select></label>
+        <label class="f"><span>Open on</span><input id="cap-date" type="date"></label>
+        <label class="f"><span>Letter</span><textarea id="cap-body" rows="9" placeholder="Dear future me…"></textarea></label>
+        <div class="row"><button class="btn" id="cap-seal" type="button">Seal capsule</button><button class="chip" id="cap-ai" type="button">Help me write it</button></div>
+        <div class="ai-out" id="cap-out"></div>
+      </div>
+      <div class="card">
+        <h3>Sealed capsules</h3>
+        <ul class="list" id="cap-list"></ul>
+        <p class="fine">The encryption is quantum-safe. The open date is signed into the capsule and enforced by this app; it is not a cryptographic time-lock, so the recipient's key is what really protects it.</p>
+      </div>
+    </div>
+  </div>
+  </div>
+</section>
+
+
+<!-- HOW IT WORKS -->
+<section class="view" data-view="how">
+  <div class="page wrap">
+    <header class="phead"><div class="eb">Lab</div><h2 class="pt">Four steps. <em>No server in the middle.</em></h2><p class="plede">Quantaquill is a web page that does everything inside your browser: it makes your key, runs the AI, seals and opens every envelope. Here is the whole journey of one message.</p></header>
+    <ol class="steps">
+      <li><span class="num mono">01</span><h3>Make a key</h3><p>Your browser draws 32 random bytes. From them it derives an X-Wing key pair (ML-KEM-768 + X25519) for encryption and an ML-DSA-65 key pair for signatures. A passphrase locks the seed on this device.</p><span class="tag mono">~0.4 s</span></li>
+      <li><span class="num mono">02</span><h3>Write, with help</h3><p>Notes and messages stay in memory while you write. If you ask, a small language model running on your own GPU or CPU summarises or tidies the text. Its answer is checked against your words before it is shown.</p><span class="tag mono">on device</span></li>
+      <li><span class="num mono">03</span><h3>Seal</h3><p>A fresh AES-256-GCM key encrypts the content. That key is wrapped once for every recipient with their public key, then the whole envelope is signed with yours.</p><span class="tag mono">~20 ms</span></li>
+      <li><span class="num mono">04</span><h3>Send it anywhere</h3><p>The envelope becomes a link. The part after # never reaches a web server, so it can travel over email or any chat app. Only a recipient’s key can open it.</p><span class="tag mono">your channel</span></li>
+    </ol>
+
+    <section class="tool" id="lab">
+      <div class="tool-h"><div><div class="eb">Try it · Seal lab</div><h3 class="h3big">Seal a real message, then attack it.</h3><p class="plede">This runs the same cryptography as the app, with throwaway keys for Alice, Bob and an attacker called Eve. Nothing is saved.</p></div></div>
+      <div class="lab">
+        <div class="lab-col">
+          <span class="step mono">1</span><button class="btn" id="lab-make" type="button">Make three keys</button>
+          <div id="lab-keys" class="lab-keys"></div>
+        </div>
+        <div class="lab-col">
+          <span class="step mono">2</span><label class="f"><span>Alice writes to Bob</span><input id="lab-msg" value="The vault code changes on Friday." maxlength="200"></label>
+          <button class="btn" id="lab-seal" type="button" disabled>Seal for Bob</button>
+        </div>
+        <div class="lab-col">
+          <span class="step mono">3</span>
+          <div class="lab-btns"><button class="chip ink" id="lab-bob" type="button">Open as Bob</button><button class="chip" id="lab-eve" type="button">Open as Eve</button><button class="chip" id="lab-tamper" type="button">Tamper 1 bit</button></div>
+          <p class="fine">Try Eve, then tamper and try Bob again.</p>
+        </div>
+      </div>
+      <div id="lab-bar" class="lab-bar"></div>
+      <ul id="lab-log" class="lab-log mono"></ul>
+    </section>
+
+    <section class="anat">
+      <div class="eb">Anatomy of a sealed envelope</div>
+      <h3 class="h3big">Every byte has a job.</h3>
+      <div class="bar-env" role="img" aria-label="Envelope layout: header, one slot per recipient, encrypted body, signature">
+        <div class="seg s-h"><b>Header</b><span>who signed, when, open date</span></div>
+        <div class="seg s-k"><b>Recipient slot</b><span>1,180 B · ML-KEM-768 + X25519 wrap</span></div>
+        <div class="seg s-k2"><b>Slot</b><span>one per person</span></div>
+        <div class="seg s-b"><b>Body</b><span>AES-256-GCM</span></div>
+        <div class="seg s-s"><b>Signature</b><span>3,309 B · ML-DSA-65</span></div>
+      </div>
+      <p class="fine">Sizes are the real ones produced by this app. A one-line message to one person is about 7 KB, most of it post-quantum key material and the signature.</p>
+    </section>
+
+    <section class="grid3">
+      <div class="card"><h3>The AI stays home</h3><p>Model files are public weights downloaded once from Hugging Face and cached by your browser. After that, prompts and answers never leave the device. Laptops with a 16-bit capable GPU get a 1.5B model; everything else gets a light 0.5B model.</p></div>
+      <div class="card"><h3>Nothing to sign up for</h3><p>No email, no phone number, no wallet connection. Your identity is your key card, and your contacts are the key cards people give you.</p></div>
+      <div class="card"><h3>Works offline</h3><p>Once the page and the AI are cached, you can write, seal and open envelopes with the network switched off.</p></div>
+    </section>
+    <div class="cta-band"><h3>Ready to try it?</h3><a class="btn" href="#/keys">Create your key</a></div>
+  </div>
+</section>
+
+<!-- SECURITY -->
+<section class="view" data-view="security">
+  <div class="page wrap">
+    <header class="phead"><div class="eb">Proof</div><h2 class="pt">What we use, <em>and what we don’t promise.</em></h2><p class="plede">Strong privacy starts with saying exactly what is protected. These are the parts Quantaquill is built from and the limits you should know about.</p></header>
+    <section class="tool">
+      <div class="eb">Tools</div>
+      <div class="grid2 tools2">
+        <div class="card"><h3>Check an envelope</h3><p>Paste any sealed link. See who signed it, when, for how many people, and whether it was changed. It stays sealed.</p>
+          <textarea id="ins-in" class="mono" rows="3" placeholder="Paste a sealed link or envelope" spellcheck="false"></textarea><div id="ins-out" class="ins-out"></div></div>
+        <div class="card"><h3>Test a passphrase</h3><p>See roughly how long your passphrase would hold against a fast attacker. Nothing is stored.</p>
+          <input id="pw-in" type="password" autocomplete="off" placeholder="Type a passphrase"><div id="pw-out" class="pw-out"></div></div>
+      </div>
+      <div class="card"><h3>This build</h3><p>The SHA-256 of the code your browser is running right now, checked against the build manifest. Rebuild from the public source with <span class="mono">npm run build</span> and the numbers should match.</p>
+        <table class="spec"><thead><tr><th>File</th><th>SHA-256</th><th>Running now</th></tr></thead><tbody id="build-list"><tr><td colspan="3">Checking…</td></tr></tbody></table><p class="fine" id="build-ver"></p></div>
+      <div class="card"><h3>Live connections</h3><p id="con-sum">Every network request this page has made since it opened.</p>
+        <table class="spec"><thead><tr><th>Host</th><th>Why</th><th>Requests</th><th>Received</th></tr></thead><tbody id="con-list"></tbody></table></div>
+    </section>
+
+    <div class="eb sp">What it is built from</div>
+    <table class="spec">
+      <thead><tr><th>Job</th><th>Algorithm</th><th>Standard</th></tr></thead>
+      <tbody>
+        <tr><td>Key exchange</td><td class="mono">X-Wing: ML-KEM-768 + X25519</td><td>FIPS 203 + RFC 7748, hybrid</td></tr>
+        <tr><td>Signatures</td><td class="mono">ML-DSA-65</td><td>FIPS 204</td></tr>
+        <tr><td>Content encryption</td><td class="mono">AES-256-GCM</td><td>NIST SP 800-38D</td></tr>
+        <tr><td>Key derivation</td><td class="mono">HKDF with SHA3-256</td><td>RFC 5869, FIPS 202</td></tr>
+        <tr><td>Passphrase lock</td><td class="mono">scrypt (N=2¹⁷, r=8, p=1)</td><td>RFC 7914</td></tr>
+        <tr><td>Library</td><td class="mono">@noble/post-quantum, @noble/ciphers, @noble/hashes</td><td>open source, widely used</td></tr>
+      </tbody>
+    </table>
+    <div class="grid2 two">
+      <div class="card yes"><h3>Quantaquill protects</h3><ul class="tick">
+        <li>The content of notes, messages and capsules, today and against a future quantum computer.</li>
+        <li>Who wrote an envelope and whether it was changed, through ML-DSA-65 signatures.</li>
+        <li>Your notes at rest on this device, behind your passphrase.</li>
+        <li>Your writing from AI services: the model runs locally.</li>
+      </ul></div>
+      <div class="card no"><h3>Quantaquill cannot protect</h3><ul class="tick">
+        <li>A device that is already compromised, or someone watching your screen.</li>
+        <li>The fact that you sent a link to someone: the app you use to send it can see that.</li>
+        <li>A lost recovery code. There is no reset, because there is no server.</li>
+        <li>The open date of a capsule against a determined recipient: the date is enforced by the app, not by maths.</li>
+      </ul></div>
+    </div>
+    <section class="grid3">
+      <div class="card"><h3>Page lock</h3><p>A strict Content Security Policy only allows this page to talk to its own files and to Hugging Face for model downloads. No analytics, no trackers, no third-party scripts.</p></div>
+      <div class="card"><h3>Hybrid by design</h3><p>X-Wing combines ML-KEM with classic X25519. An attacker has to break both, so the new algorithm adds protection without removing the old one.</p></div>
+      <div class="card"><h3>Not yet audited</h3><p>The cryptographic libraries are widely reviewed, but this app itself has not had an independent audit yet. Treat it as early software.</p></div>
+    </section>
+  </div>
+</section>
+
+<!-- FAQ -->
+<section class="view" data-view="faq">
+  <div class="page wrap narrow">
+    <header class="phead"><div class="eb">Ask</div><h2 class="pt">Questions, <em>answered plainly.</em></h2>
+      <div class="faq-tool"><input id="faq-q" placeholder="Search, or ask anything about Quantaquill" maxlength="200"><button class="btn" id="faq-ask" type="button">Ask the on-device AI</button></div>
+      <div class="faq-meta"><span class="mono" id="faq-n"></span></div><div class="ai-out" id="faq-ai"></div></header>
+    <div class="faq">
+      <details open><summary>What does quantum-safe actually mean here?</summary><p>Today’s chats and wallets mostly rely on elliptic-curve or RSA keys. A large quantum computer running Shor’s algorithm could break those. Quantaquill wraps every message with ML-KEM-768, a lattice-based scheme standardised by NIST in FIPS 203 for which no efficient quantum attack is known, combined with X25519 for today’s security.</p></details>
+      <details><summary>Does the AI send my notes anywhere?</summary><p>No. The model runs inside your browser on your own hardware. The only network traffic is the one-time download of public model files. You can watch it in the footer meter.</p></details>
+      <details><summary>Where are my notes and messages stored?</summary><p>Notes live encrypted in your browser’s storage on this device. Messages and capsules live inside the links you send. There is no Quantaquill server holding any of it.</p></details>
+      <details><summary>What happens if I lose my recovery code?</summary><p>If this browser’s data is cleared and you have no recovery code, your key and notes are gone for good. Write the code on paper and keep it somewhere safe. Never screenshot it or paste it into a chat.</p></details>
+      <details><summary>Why are the links so long?</summary><p>Post-quantum keys and signatures are bigger than the old ones. A short message to one person is about 7 KB, which becomes a link of roughly 10,000 characters. Every modern app and browser handles that fine.</p></details>
+      <details><summary>Can the app that carries my link read it?</summary><p>No. It sees a long string of random-looking characters. It can see that you sent something, and to whom, but not what.</p></details>
+      <details><summary>Can a time capsule be opened early?</summary><p>Quantaquill will not open it before the date, and the date cannot be changed without breaking the signature. But a true cryptographic time-lock is not practical, so the real protection is the recipient’s key. We say this openly.</p></details>
+      <details><summary>Do I need a wallet or a token?</summary><p>No. Quantaquill works without any wallet, account or payment.</p></details>
+      <details><summary>Which browsers work?</summary><p>Quantaquill is tested on Chromium-based browsers (Chrome, Edge, Brave). Other modern browsers should work for the encryption; the AI needs WebAssembly and runs fastest where WebGPU is available, otherwise it falls back to the CPU with a lighter model.</p></details>
+      <details><summary>Is it safe to use for everything?</summary><p>It is early software that has not been independently audited yet. Use it for privacy you care about, and keep your recovery code safe.</p></details>
+    </div>
+  </div>
+</section>
+
+<!-- ROADMAP -->
+<section class="view" data-view="bench">
+  <div class="page wrap">
+    <header class="phead"><div class="eb">Speed</div><h2 class="pt">How fast is <em>your device?</em></h2><p class="plede">Post-quantum keys are bigger, but are they slow? Run the real operations on your own hardware and see which AI model your device would get.</p></header>
+    <div class="grid2 tools2">
+      <div class="card"><h3>Cryptography</h3><p>Makes keys, seals and opens messages ten times each, then runs one passphrase lock.</p><button class="btn" id="bench-run" type="button">Run benchmark</button>
+        <table class="spec bench"><tbody id="bench-out"></tbody></table></div>
+      <div class="card"><h3>On-device AI</h3><p>Loads the model your device supports and measures how quickly it writes. The first run downloads the model once.</p><button class="btn ghost" id="bench-ai" type="button">Test the AI speed</button>
+        <p class="ai-out" id="bench-ai-out"></p></div>
+    </div>
+    <div class="eb sp">Roadmap</div>
+    <h3 class="h3big">What is live, and what comes next.</h3>
+    <div class="road">
+      <div class="col"><h3><span class="chip live">Live</span> Now</h3><ul>
+        <li><b>Notebook</b> with encrypted storage and on-device AI</li>
+        <li><b>Rooms</b> with sealed, signed messages sent as links</li>
+        <li><b>Time capsule</b> with signed open dates</li>
+        <li><b>Keys</b>: key card, contacts, recovery code</li>
+      </ul></div>
+      <div class="col"><h3><span class="chip">Planned</span> Next</h3><ul>
+        <li><b>Room mailbox</b> so messages arrive without copying links</li>
+        <li><b>Attachments</b>: sealed photos and files</li>
+        <li><b>Sealed files</b>: save and open envelopes as files</li>
+        <li><b>Voice notes</b> transcribed on device</li>
+      </ul></div>
+      <div class="col"><h3><span class="chip">Planned</span> Later</h3><ul>
+        <li><b>Independent security audit</b></li>
+        <li><b>Multi-device</b> key sync, sealed end to end</li>
+        <li><b>Hash-based signatures</b> (SLH-DSA) as an option</li>
+        <li><b>Desktop app</b> that works fully offline</li>
+      </ul></div>
+    </div>
+  </div>
+</section>
+
+<!-- OPEN ENVELOPE -->
+<section class="view" data-view="open">
+  <div class="page wrap">
+    <div class="eb">Sealed envelope</div>
+    <div class="card env" id="env"></div>
+  </div>
+</section>
+
+</main>
+
+<footer class="foot wrap">
+  <div class="fcol"><span class="brand small">Quantaquill</span><p>Private AI. Quantum-safe. Runs in your browser with no accounts and no servers holding your data.</p><div class="mono net" id="net">Page lock on · your data sent: 0 B</div></div>
+  <div class="fcol"><h5>Use it</h5><a href="#/ai">Private AI</a><a href="#/notebook">Journal</a><a href="#/rooms">Whisper</a><a href="#/capsule">Capsule</a><a href="#/keys">Vault</a></div>
+  <div class="fcol"><h5>Check it</h5><a href="#/how">Lab</a><a href="#/security">Proof</a><a href="#/faq">Ask</a><a href="#/bench">Speed</a></div>
+  <div class="fcol"><h5>Inside</h5><span class="mono">ML-KEM-768 + X25519</span><span class="mono">ML-DSA-65</span><span class="mono">AES-256-GCM · SHA3-256</span><span class="mono">On-device Qwen2.5</span></div>
+</footer>
+
+<div class="toast" id="toast" role="status"></div>
+<div class="ai-bar hide" id="ai-bar"><span id="ai-txt">Loading the on-device AI…</span><span class="bar"><i id="ai-pct"></i></span></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>

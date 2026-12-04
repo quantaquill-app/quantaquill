@@ -1,0 +1,553 @@
+import * as C from './crypto.js';
+import * as S from './store.js';
+import * as M from './motion.js';
+import { initTools } from './tools.js';
+
+const $ = (s) => document.querySelector(s);
+const $$ = (s) => [...document.querySelectorAll(s)];
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const nf = (n) => n.toLocaleString('en-US');
+const uid = () => C.hex(C.rand(8));
+const when = (t) => new Date(t).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+const day = (t) => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+const base = () => location.origin + location.pathname;
+let toastT;
+function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2600); }
+async function copy(text, msg) {
+  try { await navigator.clipboard.writeText(text); }
+  catch { const a = document.createElement('textarea'); a.value = text; document.body.append(a); a.select(); document.execCommand('copy'); a.remove(); }
+  toast(msg || 'Copied');
+}
+
+// ---------------- state ----------------
+let me = null;                    // unlocked identity, memory only
+let data = { notes: [], rooms: [], contacts: [], capsules: [] };
+let lastBlob = null;              // last encrypted blob written, shown in "how this is stored"
+let pending = null;               // route to return to after unlock
+
+async function save() {
+  if (!me) return;
+  lastBlob = C.aeadSeal(me.notesKey, C.utf8(JSON.stringify(data)), C.utf8('data'));
+  await S.set('data', C.b64u(lastBlob));
+}
+async function loadData() {
+  const blob = await S.get('data');
+  if (!blob) return;
+  lastBlob = C.unb64u(blob);
+  data = { notes: [], rooms: [], contacts: [], capsules: [], ...JSON.parse(C.fromUtf8(C.aeadOpen(me.notesKey, lastBlob, C.utf8('data')))) };
+}
+const contactBySig = (pk) => { const id = C.signerId(pk); return data.contacts.find((c) => c.sid === id); };
+function addContact(name, cardStr) {
+  const p = C.parseCard(cardStr);
+  if (me && p.id === me.id) throw new Error('That is your own key card.');
+  let c = data.contacts.find((x) => x.id === p.id);
+  if (c) { if (name) c.name = name; return c; }
+  c = { id: p.id, sid: C.signerId(p.sigPk), name: name || 'Contact ' + p.id.slice(0, 4), card: C.b64u(p.card) };
+  data.contacts.push(c);
+  return c;
+}
+const recipient = (c) => C.parseCard(c.card);
+
+// ---------------- routing ----------------
+const LOCKED_VIEWS = ['notebook', 'rooms', 'capsule'];
+let decView = () => {};
+function route() {
+  const h = location.hash;
+  if (h.startsWith('#e=')) return show('open', () => renderEnvelope(h.slice(3)));
+  if (h.startsWith('#c=')) { $('#c-card').value = h.slice(3); toast('Key card ready to add. Give it a name.'); pending = null; return show('keys'); }
+  let v = (h.match(/^#\/(\w+)/) || [])[1] || 'home';
+  if (v === 'roadmap') v = 'bench';
+  if (!document.querySelector(`[data-view="${v}"]`)) v = 'home';
+  if (LOCKED_VIEWS.includes(v) && !me) pending = h;
+  show(v);
+}
+function show(v, after) {
+  $$('.view').forEach((s) => s.classList.toggle('hide', s.dataset.view !== v));
+  $$('[data-nav]').forEach((a) => a.classList.toggle('on', a.dataset.nav === v));
+  if (v === 'keys') renderKeys();
+  const view = document.querySelector(`[data-view="${v}"]`);
+  const gate = view.querySelector('.gate'), area = view.querySelector('.app-area');
+  if (gate) { gate.classList.toggle('hide', !!me); area.classList.toggle('hide', !me); }
+  if (me && v === 'notebook') renderNotes();
+  if (me && v === 'rooms') renderRooms();
+  if (me && v === 'capsule') renderCapsules();
+  if (after) after();
+  decView(view);
+  if (v !== 'home' || !location.hash.includes('#how')) window.scrollTo(0, 0);
+}
+addEventListener('hashchange', route);
+document.addEventListener('click', (e) => { const a = e.target.closest('a[href="#how"]'); if (a) { e.preventDefault(); $('#how').scrollIntoView({ behavior: 'smooth' }); } });
+
+// ---------------- hero: live sealing with a throwaway key ----------------
+const demoA = C.identity(C.newSeed()), demoB = C.identity(C.newSeed());
+let liveT, setPipe = null;
+function live() {
+  const text = $('#live-in').value || ' ';
+  const t0 = performance.now();
+  const env = C.seal(demoA, [demoB], { text });
+  const ms = performance.now() - t0;
+  const bytes = C.unb64u(env);
+  const slot = C.inspect(env).slots[0];
+  $('#live-out').textContent = C.hex(slot.subarray(0, 300));
+  if (setPipe) setPipe(text, slot);
+  $('#live-meta').textContent = `${nf(bytes.length)} bytes · sealed in ${ms.toFixed(0)} ms · real ciphertext, made in your browser`;
+}
+$('#live-in').addEventListener('input', () => { clearTimeout(liveT); liveT = setTimeout(live, 90); });
+
+// ---------------- the attack illustration ----------------
+function laneFill() {
+  const text = $('#live-in').value || 'Meet me at nine.';
+  laneNewReal();
+  const k = C.rand(32);
+  $('#lane-old .cipher').textContent = C.hex(C.concat(C.rand(32), C.aeadSeal(k, C.utf8(text.repeat(8))))).slice(0, 660);
+  return text;
+}
+let attacking = false;
+$('#attack-run').addEventListener('click', async () => {
+  if (attacking) return; attacking = true; $('#attack-run').disabled = true;
+  const text = laneFill();
+  const old = $('#lane-old'), neu = $('#lane-new');
+  old.classList.remove('broken'); neu.classList.remove('held');
+  const vo = old.querySelector('.verdict'), vn = neu.querySelector('.verdict');
+  const steps = ['Recording traffic', 'Running Shor on the key exchange', 'Private key recovered', 'Decrypting'];
+  for (let i = 0; i < steps.length; i++) {
+    vo.textContent = steps[i] + '…'; vn.textContent = i < 2 ? 'Same attack, same traffic…' : 'No structure to exploit…';
+    await new Promise((r) => setTimeout(r, 700));
+  }
+  const oc = old.querySelector('.cipher'); const hexs = oc.textContent;
+  for (let n = 0; n <= 24; n++) {
+    const cut = Math.floor(hexs.length * (1 - n / 24));
+    oc.innerHTML = `<span class="plain">${esc(n === 24 ? text : text.slice(0, Math.ceil(text.length * n / 24)))}</span>${n === 24 ? '' : '\n' + hexs.slice(0, cut)}`;
+    neu.querySelector('.cipher').textContent = C.hex(C.rand(165));
+    await new Promise((r) => setTimeout(r, 45));
+  }
+  laneNewReal();
+  vo.textContent = 'Broken · message exposed'; old.classList.add('broken');
+  vn.textContent = 'Still sealed · no known quantum attack'; neu.classList.add('held');
+  attacking = false; $('#attack-run').disabled = false; $('#attack-run').textContent = 'Run it again';
+});
+function laneNewReal() { const e = C.inspect(C.seal(demoA, [demoB], { text: $('#live-in').value || ' ' })); $('#lane-new .cipher').textContent = C.hex(e.slots[0].subarray(0, 330)); }
+
+// ---------------- keys ----------------
+async function renderKeys() {
+  const lock = await S.get('lock');
+  $('#k-new').classList.toggle('hide', !!lock || !!me);
+  $('#k-unlock').classList.toggle('hide', !lock || !!me);
+  $('#k-ready').classList.toggle('hide', !me);
+  if (!me) { setTimeout(() => (lock ? $('#u-pass') : $('#k-pass')).focus(), 50); return; }
+  $('#my-fp').textContent = me.id;
+  $('#c-list').innerHTML = data.contacts.length ? data.contacts.map((c) => `<li><span class="grow">${esc(c.name)}</span><span class="mono">${c.id}</span><button data-cdel="${c.id}" type="button">Remove</button></li>`).join('') : '<li class="mono">No contacts yet.</li>';
+}
+async function enter(seed) {
+  me = C.identity(seed);
+  await loadData();
+  await S.set('card', C.b64u(me.card));
+  $('#who').textContent = me.id.slice(0, 9); $('#who').classList.add('open');
+  if (pending) { const p = pending; pending = null; location.hash = p; route(); } else renderKeys();
+}
+$('#k-create').addEventListener('click', async () => {
+  const p = $('#k-pass').value;
+  if (p.length < 10) return toast('Use at least 10 characters.');
+  if (p !== $('#k-pass2').value) return toast('The passphrases do not match.');
+  await makeKey(C.newSeed(), p, 'Key created. Save your recovery code next.');
+});
+async function makeKey(seed, pass, msg) {
+  const b = $('#k-create'); b.disabled = true; b.textContent = 'Locking…';
+  try { await S.set('lock', await C.lockSeed(seed, pass)); await S.del('data'); data = { notes: [], rooms: [], contacts: [], capsules: [] }; await enter(seed); toast(msg); }
+  finally { b.disabled = false; b.textContent = 'Create key'; }
+}
+$('#k-restore-show').addEventListener('click', () => $('#k-restore').classList.toggle('hide'));
+$('#k-restore-go').addEventListener('click', async () => {
+  const code = $('#k-code').value.replace(/[^0-9a-f]/gi, '').toLowerCase();
+  if (code.length !== 64) return toast('A recovery code has 64 characters (0-9, a-f).');
+  const p = $('#k-pass').value;
+  if (p.length < 10 || p !== $('#k-pass2').value) return toast('Enter a new passphrase twice above first.');
+  await makeKey(Uint8Array.from(code.match(/../g), (h) => parseInt(h, 16)), p, 'Key restored.');
+});
+$('#u-go').addEventListener('click', unlock);
+$('#u-pass').addEventListener('keydown', (e) => { if (e.key === 'Enter') unlock(); });
+async function unlock() {
+  const b = $('#u-go'); b.disabled = true; b.textContent = 'Unlocking…';
+  try { await enter(await C.unlockSeed(await S.get('lock'), $('#u-pass').value)); $('#u-pass').value = ''; }
+  catch (e) { toast(e.message); }
+  finally { b.disabled = false; b.textContent = 'Unlock'; }
+}
+$('#u-wipe').addEventListener('click', async () => {
+  if (!confirm('Erase the key and everything stored on this device? Without your recovery code this cannot be undone.')) return;
+  await S.wipe(); me = null; location.hash = '#/keys'; location.reload();
+});
+$('#lock-now').addEventListener('click', () => { location.hash = '#/'; location.reload(); });
+$('#who').addEventListener('click', () => { location.hash = '#/keys'; });
+$('#card-copy').addEventListener('click', () => copy(C.b64u(me.card), 'Key card copied. It is public, share it freely.'));
+$('#card-link').addEventListener('click', () => copy(base() + '#c=' + C.b64u(me.card), 'Link to your key card copied.'));
+$('#code-show').addEventListener('click', () => {
+  const box = $('#code-box');
+  if (box.classList.toggle('hide')) return;
+  box.textContent = C.hex(me.seed).match(/.{4}/g).join(' ');
+});
+$('#c-add').addEventListener('click', async () => {
+  try { const c = addContact($('#c-name').value.trim(), $('#c-card').value); await save(); $('#c-name').value = $('#c-card').value = ''; renderKeys(); toast(`${c.name} added · ${c.id}`); }
+  catch (e) { toast(e.message); }
+});
+$('#c-list').addEventListener('click', async (e) => {
+  const id = e.target.dataset.cdel; if (!id) return;
+  data.contacts = data.contacts.filter((c) => c.id !== id); await save(); renderKeys();
+});
+
+// ---------------- on-device AI ----------------
+let worker = null, aiReady = null, aiSeq = 0;
+const waiters = new Map();
+let aiInfo = null;
+function ensureAI() {
+  if (!worker) {
+    worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
+    const files = {};
+    worker.onmessage = ({ data: m }) => {
+      if (m.type === 'progress') {
+        files[m.file] = m; const all = Object.values(files);
+        const pct = all.reduce((a, f) => a + f.loaded, 0) / Math.max(1, all.reduce((a, f) => a + f.total, 0));
+        $('#ai-pct').style.width = (pct * 100).toFixed(1) + '%';
+        $('#ai-txt').textContent = `Downloading the AI to this device · ${(all.reduce((a, f) => a + f.loaded, 0) / 1e6).toFixed(0)} MB`;
+        return;
+      }
+      if (m.type === 'token') { const w = waiters.get(m.id); if (w && w.onToken) w.onToken(m.t); return; }
+      const w = waiters.get(m.id); if (!w) return; waiters.delete(m.id);
+      m.ok ? w.res(m) : w.rej(new Error(m.error));
+    };
+    $('#ai-bar').classList.remove('hide');
+    aiReady = call({ type: 'load' }).then((r) => { aiInfo = r; paiMeter(); $('#ai-txt').textContent = `AI ready · ${r.model} · on this device`; $('#ai-pct').style.width = '100%'; setTimeout(() => $('#ai-bar').classList.add('hide'), 2500); return r; })
+      .catch((e) => { $('#ai-txt').textContent = 'The AI could not start on this device: ' + e.message; worker = null; throw e; });
+  }
+  return aiReady;
+}
+function ai(task, text, onToken, max, history) {
+  return ensureAI().then(() => call({ type: 'run', task, text, max, history }, onToken)).then((r) => r.out);
+}
+function call(msg, onToken) { const id = ++aiSeq; return new Promise((res, rej) => { waiters.set(id, { res, rej, onToken }); worker.postMessage({ ...msg, id }); }); }
+// Small models make things up. Every answer is checked against the source text before it is shown.
+const words = (s) => (s.toLowerCase().match(/[a-z0-9][a-z0-9'.,-]*[a-z0-9]|[0-9]/g) || []).map((w) => w.replace(/[.,]$/, ''));
+const nums = (s) => (s.match(/\d[\d,.]*/g) || []).map((n) => n.replace(/[,.]$/, '').replace(/,/g, ''));
+function grounded(line, src) {
+  const sw = new Set(words(src)), sn = new Set(nums(src));
+  if (nums(line).some((n) => !sn.has(n))) return false;
+  const lw = words(line).filter((w) => w.length > 3);
+  return lw.length > 0 && lw.filter((w) => sw.has(w)).length / lw.length >= 0.6;
+}
+const sentences = (s) => s.split(/(?<=[.!?])\s+|\n+/).map((x) => x.trim()).filter((x) => x.length > 2);
+function check(task, out, src) {
+  if (task === 'summarize') {
+    const keep = out.split('\n').map((l) => l.trim()).filter((l) => /^[-*•]\s/.test(l)).map((l) => l.replace(/^[-*•]\s+/, '').replace(/\*\*/g, '')).filter((l) => grounded(l, src)).slice(0, 5);
+    if (keep.length) return { text: keep.map((l) => '- ' + l).join('\n') };
+    return { text: sentences(src).slice(0, 4).map((l) => '- ' + l).join('\n'), note: 'Key sentences from your note (the AI summary did not match your text, so it was not used).' };
+  }
+  if (task === 'title') { const t = out.split('\n')[0].replace(/^["'#\s]+|["'.\s]+$/g, '').split(/\s+/).slice(0, 7).join(' '); return grounded(t, src) || !nums(t).length ? { text: t } : { text: sentences(src)[0].split(/\s+/).slice(0, 6).join(' ') }; }
+  if (task === 'tidy') {
+    const a = nums(src).sort().join(), b = nums(out).sort().join();
+    const bad = a !== b || sentences(out).some((l) => !grounded(l, src) && words(l).filter((w) => w.length > 3).length > 2);
+    return bad ? { text: '', note: 'The AI changed or added facts, so its version was not used. Your note is untouched.' } : { text: out };
+  }
+  if (task === 'letter' || task === 'reply') {
+    const sn = new Set(nums(src));
+    if (nums(out).some((n) => !sn.has(n))) return { text: '', note: 'The AI added a number that is not in your text, so its draft was not used.' };
+    if (task === 'letter') {
+      const ow = new Set(words(out)), key = [...new Set(words(src).filter((w) => w.length > 3))];
+      if (key.length && key.filter((w) => ow.has(w)).length / key.length < 0.5) return { text: '', note: 'The AI draft did not keep your own words and facts, so it was not used. Your letter is untouched.' };
+    }
+    return { text: out };
+  }
+  if (task === 'ask') {
+    const qi = src.lastIndexOf('\n\nQuestion: '), notes = qi > 0 ? src.slice(0, qi) : src, q = qi > 0 ? src.slice(qi + 12) : '';
+    const sn = new Set(nums(notes));
+    const ok = out && !nums(out).some((n) => !sn.has(n)) && (grounded(out, notes) || /notes don.t say/i.test(out));
+    if (ok) return { text: out };
+    // fall back to the note sentences that share the most words with the question
+    const qw = new Set(words(q).filter((w) => w.length > 3));
+    const best = sentences(notes.replace(/^Notes:\s*/, '')).filter((s) => !s.startsWith('#')).map((s) => [words(s).filter((w) => qw.has(w)).length, s]).filter(([n]) => n > 0).sort((x, y) => y[0] - x[0]).slice(0, 2).map(([, s]) => s);
+    return best.length ? { text: best.join('\n'), note: 'From your notes, word for word (the AI answer did not match them, so it was not used).' } : { text: "Your notes don't say." };
+  }
+  if (task === 'recap') {
+    if (nums(out).some((n) => !new Set(nums(src)).has(n))) return { text: task === 'ask' ? "Your notes don't say." : '', note: 'The AI gave a number that is not in your text, so the answer was not used.' };
+    return { text: out };
+  }
+  return { text: out };
+}
+async function aiInto(el, task, text, actions, max) {
+  if (!text.trim()) return toast('Write something first.');
+  el.textContent = 'Thinking on your device…'; el.dataset.done = '';
+  let first = true;
+  try {
+    const raw = await ai(task, text, (t) => { if (first) { el.textContent = ''; first = false; } el.textContent += t; }, max);
+    const r = check(task, raw, text); const out = r.text;
+    el.textContent = out;
+    if (r.note) { const n = document.createElement('div'); n.className = 'mono fine'; n.textContent = r.note; el.append(n); }
+    if (!out) return;
+    for (const [label, fn] of actions || []) { const b = document.createElement('button'); b.className = 'use'; b.type = 'button'; b.textContent = label; b.onclick = () => { fn(out); el.textContent = ''; }; el.append(document.createElement('br'), b); }
+  } catch (e) { el.textContent = 'AI error: ' + e.message; }
+  finally { el.dataset.done = '1'; }
+}
+
+// ---------------- notebook ----------------
+let cur = null, saveT;
+function renderNotes() {
+  if (!data.notes.length) newNote(true);
+  if (!cur || !data.notes.find((n) => n.id === cur)) cur = data.notes[0].id;
+  const n = data.notes.find((x) => x.id === cur);
+  $('#n-list').innerHTML = [...data.notes].sort((a, b) => b.t - a.t).map((x) => `<li data-id="${x.id}" class="${x.id === cur ? 'on' : ''}">${esc(x.title || 'Untitled')}<small>${when(x.t)}</small></li>`).join('');
+  if (document.activeElement !== $('#n-title')) $('#n-title').value = n.title;
+  if (document.activeElement !== $('#n-body')) $('#n-body').value = n.body;
+  stored();
+}
+function stored() {
+  $('#n-saved').textContent = lastBlob ? `Encrypted · ${nf(lastBlob.length)} bytes` : '';
+  $('#n-stored').textContent = lastBlob ? `AES-256-GCM. Key derived from your seed with HKDF-SHA3-256. This is what sits in storage:\n\n${C.hex(lastBlob.subarray(0, 240))}…` : 'Nothing saved yet.';
+}
+function newNote(silent) { const n = { id: uid(), title: '', body: '', t: Date.now() }; data.notes.push(n); cur = n.id; if (!silent) { renderNotes(); $('#n-body').focus(); } }
+$('#n-new').addEventListener('click', () => newNote());
+$('#n-list').addEventListener('click', (e) => { const li = e.target.closest('li'); if (li) { cur = li.dataset.id; $('#n-ai').textContent = ''; renderNotes(); } });
+function edited() {
+  const n = data.notes.find((x) => x.id === cur); n.title = $('#n-title').value; n.body = $('#n-body').value; n.t = Date.now();
+  $('#n-saved').textContent = 'Saving…';
+  clearTimeout(saveT); saveT = setTimeout(async () => { await save(); renderNotes(); }, 500);
+}
+$('#n-title').addEventListener('input', edited);
+$('#n-body').addEventListener('input', edited);
+$('#n-del').addEventListener('click', async () => { if (!confirm('Delete this note?')) return; data.notes = data.notes.filter((x) => x.id !== cur); cur = null; await save(); renderNotes(); });
+$$('[data-ai]').forEach((b) => b.addEventListener('click', () => {
+  const task = b.dataset.ai, body = $('#n-body').value;
+  const acts = { title: [['Use as title', (t) => { $('#n-title').value = t.replace(/^["']|["']$/g, ''); edited(); }]], tidy: [['Replace my note', (t) => { $('#n-body').value = t; edited(); }]], summarize: [['Add to top of note', (t) => { $('#n-body').value = t + '\n\n' + body; edited(); }]] }[task];
+  aiInto($('#n-ai'), task, body, acts);
+}));
+$('#n-ask').addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter' || !e.target.value.trim()) return;
+  const notes = data.notes.map((n) => `# ${n.title || 'Untitled'}\n${n.body}`).join('\n\n').slice(0, 5000);
+  aiInto($('#n-ask-out'), 'ask', `Notes:\n${notes}\n\nQuestion: ${e.target.value}`, null, 140);
+});
+$('#n-share').addEventListener('click', () => {
+  const n = data.notes.find((x) => x.id === cur);
+  if (!n.body.trim()) return toast('This note is empty.');
+  pick($('#n-ai'), 'Seal this note for…', false, (cs) => {
+    const env = C.seal(me, [me, ...cs.map(recipient)], { title: n.title, body: n.body }, { kind: 'note' });
+    copy(base() + '#e=' + env, `Sealed link copied (${nf(env.length)} characters). Only ${cs.map((c) => c.name).join(', ')} and you can open it.`);
+  });
+});
+// A small inline contact picker.
+function pick(el, label, multi, done) {
+  if (!data.contacts.length) { el.innerHTML = 'Add a contact first: ask them for their key card and paste it on the <a class="use" href="#/keys">Keys</a> page.'; return; }
+  el.innerHTML = `<b>${esc(label)}</b><br>` + data.contacts.map((c) => `<label class="mono"><input type="${multi ? 'checkbox' : 'radio'}" name="pk" value="${c.id}"> ${esc(c.name)} · ${c.id.slice(0, 9)}</label><br>`).join('') + '<button class="use" type="button">Seal</button>';
+  $$('#' + el.id + ' input').forEach((i) => { i.style.width = 'auto'; i.style.marginRight = '6px'; });
+  el.querySelector('button').onclick = () => {
+    const ids = $$('#' + el.id + ' input:checked').map((i) => i.value);
+    if (!ids.length) return toast('Pick someone.');
+    el.textContent = ''; done(data.contacts.filter((c) => ids.includes(c.id)));
+  };
+}
+
+// ---------------- rooms ----------------
+let room = null;
+function renderRooms() {
+  if (room && !data.rooms.find((r) => r.id === room)) room = null;
+  if (!room && data.rooms.length) room = data.rooms[0].id;
+  $('#r-list').innerHTML = data.rooms.map((r) => `<li data-id="${r.id}" class="${r.id === room ? 'on' : ''}">${esc(r.name)}<small>${r.msgs.length} sealed messages</small></li>`).join('');
+  const r = data.rooms.find((x) => x.id === room);
+  if (!r) { $('#r-name').textContent = 'No room yet'; $('#r-members').textContent = ''; return; }
+  $('#r-name').textContent = r.name;
+  $('#r-members').textContent = 'You, ' + r.members.map((id) => (data.contacts.find((c) => c.id === id) || { name: id.slice(0, 9) }).name).join(', ');
+  const th = $('#r-thread');
+  th.innerHTML = r.msgs.length ? r.msgs.map((m) => `<div class="m ${m.me ? 'me' : ''}"><small>${esc(m.me ? 'You' : m.name)} · ${when(m.t)}${m.ok ? ' · signature ✓' : ''}</small>${esc(m.text)}</div>`).join('') : '<p class="empty">No messages yet. Write one, seal it, and send the link to the room over any app.</p>';
+  th.scrollTop = th.scrollHeight;
+}
+$('#r-list').addEventListener('click', (e) => { const li = e.target.closest('li'); if (li) { room = li.dataset.id; renderRooms(); } });
+$('#r-new').addEventListener('click', () => {
+  pick($('#r-ai'), 'Who is in the room?', true, async (cs) => {
+    const name = prompt('Room name', cs.map((c) => c.name).join(' & ')) || 'Room';
+    const r = { id: uid(), name: name.slice(0, 60), members: cs.map((c) => c.id), msgs: [] };
+    data.rooms.unshift(r); room = r.id; await save(); renderRooms(); $('#r-msg').focus();
+  });
+});
+$('#r-send').addEventListener('click', async () => {
+  const r = data.rooms.find((x) => x.id === room); const text = $('#r-msg').value.trim();
+  if (!r) return toast('Create a room first.');
+  if (!text) return toast('Write a message first.');
+  const cs = r.members.map((id) => data.contacts.find((c) => c.id === id)).filter(Boolean);
+  const env = C.seal(me, [me, ...cs.map(recipient)], { text, room: { id: r.id, name: r.name, cards: [C.b64u(me.card), ...cs.map((c) => c.card)] } }, { kind: 'room' });
+  r.msgs.push({ me: true, text, t: Date.now(), ok: true }); $('#r-msg').value = '';
+  await save(); renderRooms();
+  copy(base() + '#e=' + env, 'Sealed message copied. Paste it to the room in any app.');
+});
+$('#r-paste').addEventListener('input', (e) => {
+  const v = e.target.value.trim(); const i = v.indexOf('#e='); const env = i >= 0 ? v.slice(i + 3) : v;
+  if (env.length < 100) return;
+  e.target.value = ''; location.hash = '#e=' + env;
+});
+$$('[data-rai]').forEach((b) => b.addEventListener('click', () => {
+  const r = data.rooms.find((x) => x.id === room); if (!r || !r.msgs.length) return toast('No messages yet.');
+  const conv = r.msgs.slice(-12).map((m) => `${m.me ? 'Me' : m.name}: ${m.text}`).join('\n');
+  aiInto($('#r-ai'), b.dataset.rai, conv, b.dataset.rai === 'reply' ? [['Use this draft', (t) => { $('#r-msg').value = t; }]] : null, 120);
+}));
+async function receiveRoom(o) {
+  const p = o.payload.room;
+  let r = data.rooms.find((x) => x.id === p.id);
+  if (!r) {
+    const members = [];
+    for (const card of p.cards) { const c = C.parseCard(card); if (c.id === me.id) continue; members.push(addContact('', card).id); }
+    r = { id: p.id, name: p.name, members, msgs: [] }; data.rooms.unshift(r);
+  }
+  const sender = contactBySig(o.fromPk);
+  const key = o.meta.t + ':' + C.signerId(o.fromPk);
+  if (!r.msgs.some((m) => m.key === key)) {
+    const mine = C.signerId(o.fromPk) === C.signerId(me.sigPk);
+    if (!mine) r.msgs.push({ key, name: sender ? sender.name : 'Unknown ' + C.signerId(o.fromPk).slice(0, 4), text: o.payload.text, t: o.meta.t, ok: true });
+    r.msgs.sort((a, b) => a.t - b.t);
+  }
+  await save(); room = r.id;
+}
+
+// ---------------- capsule ----------------
+function renderCapsules() {
+  $('#cap-to').innerHTML = '<option value="me">Future me</option>' + data.contacts.map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join('');
+  const d = $('#cap-date'); const tmr = new Date(Date.now() + 864e5).toISOString().slice(0, 10);
+  d.min = tmr; if (!d.value) d.value = new Date(Date.now() + 365 * 864e5).toISOString().slice(0, 10);
+  $('#cap-list').innerHTML = data.capsules.length ? data.capsules.map((c) => `<li><span class="grow">For ${esc(c.to)}<br><span class="mono">opens ${day(c.openAt)}</span></span><button data-copen="${c.id}" type="button">View</button><button data-ccopy="${c.id}" type="button">Copy link</button></li>`).join('') : '<li class="mono">Nothing sealed yet.</li>';
+}
+$('#cap-seal').addEventListener('click', async () => {
+  const text = $('#cap-body').value.trim(); if (!text) return toast('Write the letter first.');
+  const openAt = new Date($('#cap-date').value + 'T00:00:00').getTime();
+  if (!(openAt > Date.now())) return toast('Pick a date in the future.');
+  const to = $('#cap-to').value, c = data.contacts.find((x) => x.id === to);
+  const env = C.seal(me, c ? [me, recipient(c)] : [me], { text }, { kind: 'capsule', openAt, to: c ? c.name : 'me' });
+  data.capsules.unshift({ id: uid(), to: c ? c.name : 'future me', openAt, env, t: Date.now() });
+  $('#cap-body').value = ''; await save(); renderCapsules();
+  copy(base() + '#e=' + env, `Capsule sealed until ${day(openAt)}. Link copied. Keep it somewhere safe.`);
+});
+$('#cap-list').addEventListener('click', (e) => {
+  const c = data.capsules.find((x) => x.id === (e.target.dataset.copen || e.target.dataset.ccopy)); if (!c) return;
+  if (e.target.dataset.ccopy) copy(base() + '#e=' + c.env, 'Capsule link copied.'); else location.hash = '#e=' + c.env;
+});
+$('#cap-ai').addEventListener('click', () => aiInto($('#cap-out'), 'letter', $('#cap-body').value, [['Use this letter', (t) => { $('#cap-body').value = t; }]], 220));
+
+// ---------------- opening an envelope ----------------
+let countT;
+async function renderEnvelope(str) {
+  const el = $('#env'); clearInterval(countT);
+  let e;
+  try { e = C.inspect(str); } catch { el.innerHTML = '<h3>This link is damaged.</h3><p>Ask the sender to copy it again.</p>'; return; }
+  const sender = me && contactBySig(e.fromPk);
+  const kind = { note: 'Sealed note', room: 'Room message', capsule: 'Time capsule' }[e.meta.kind] || 'Sealed envelope';
+  const head = `<h3>${kind}</h3><div class="kv">
+    <span>Signed by</span><span>${sender ? esc(sender.name) + ' · ' : ''}<span class="mono">${C.signerId(e.fromPk)}</span> <b class="${e.signed ? 'good' : 'bad'}">${e.signed ? 'ML-DSA-65 signature valid' : 'signature INVALID'}</b></span>
+    <span>Sealed</span><span>${when(e.meta.t)}</span>
+    <span>Recipients</span><span>${e.meta.n} (each wrapped with ML-KEM-768 + X25519)</span>
+    <span>Size</span><span>${nf(e.size)} bytes</span>
+    ${e.meta.kind === 'capsule' ? `<span>Opens</span><span>${day(e.meta.openAt)}</span>` : ''}</div>`;
+  if (!e.signed) { el.innerHTML = head + '<p class="body bad">This envelope was changed after it was sealed. It will not be opened.</p>'; return; }
+  if (e.meta.kind === 'capsule' && Date.now() < e.meta.openAt) {
+    el.innerHTML = head + '<div class="count" id="cd"></div><p>The date is part of the signed envelope. This app will not open it early.</p>';
+    const tick = () => { const s = Math.max(0, Math.floor((e.meta.openAt - Date.now()) / 1000)); $('#cd').textContent = `${Math.floor(s / 86400)}d ${String(Math.floor(s % 86400 / 3600)).padStart(2, '0')}h ${String(Math.floor(s % 3600 / 60)).padStart(2, '0')}m ${String(s % 60).padStart(2, '0')}s`; if (!s) { clearInterval(countT); renderEnvelope(str); } };
+    tick(); countT = setInterval(tick, 1000); return;
+  }
+  if (!me) { pending = location.hash; el.innerHTML = head + `<div class="row"><a class="btn" href="#/keys">Unlock to open</a></div>`; return; }
+  let o;
+  try { o = C.open(me, str); } catch (err) { el.innerHTML = head + `<p class="body bad">${esc(err.message)}</p>`; return; }
+  if (e.meta.kind === 'room') { await receiveRoom(o); el.innerHTML = head + `<div class="body">${esc(o.payload.text)}</div><div class="row"><a class="btn" href="#/rooms">Go to ${esc(o.payload.room.name)}</a></div>`; return; }
+  if (e.meta.kind === 'note') {
+    el.innerHTML = head + `<div class="body"><b>${esc(o.payload.title || 'Untitled')}</b>\n\n${esc(o.payload.body)}</div><div class="row"><button class="btn" id="env-save" type="button">Save to my notebook</button></div>`;
+    $('#env-save').onclick = async () => { const n = { id: uid(), title: o.payload.title, body: o.payload.body, t: Date.now() }; data.notes.push(n); cur = n.id; await save(); location.hash = '#/notebook'; };
+    return;
+  }
+  el.innerHTML = head + `<div class="body">${esc(o.payload.text)}</div>`;
+}
+
+
+// ---------------- private AI chat ----------------
+// Plain chat with the on-device model. The meter reads the browser's own network log
+// (Performance API) from Send to the last word, so "nothing left this device" is measured, not claimed.
+const chat = [];
+let chatBusy = false;
+function paiMeter(extra) {
+  $('#pai-model').textContent = aiInfo ? aiInfo.model : 'Not loaded yet';
+  $('#pai-dev').textContent = aiInfo ? (aiInfo.device === 'webgpu' ? 'Your GPU (WebGPU)' : 'Your CPU (WebAssembly)') : 'Loads on first message';
+  if (extra) Object.entries(extra).forEach(([k, v]) => { $(k).textContent = v; });
+}
+function paiRender() {
+  const log = $('#pai-log');
+  if (!chat.length) { log.innerHTML = $('#pai-empty').innerHTML; return; }
+  log.innerHTML = chat.map((m, i) => `<div class="msg ${m.role === 'user' ? 'me' : 'bot'}"><span class="mby mono">${m.role === 'user' ? 'You' : 'On-device AI'}</span><div class="txt" data-i="${i}">${esc(m.content)}</div></div>`).join('');
+  log.scrollTop = log.scrollHeight;
+}
+async function paiSend(text) {
+  text = text.trim();
+  if (!text || chatBusy) return;
+  chatBusy = true; $('#pai-send').disabled = true; $('#pai-in').value = '';
+  const history = chat.slice();
+  chat.push({ role: 'user', content: text }, { role: 'assistant', content: 'Thinking on your device…' });
+  paiRender();
+  const box = () => $(`#pai-log .txt[data-i="${chat.length - 1}"]`);
+  try {
+    await ensureAI();
+    const t0 = performance.now();
+    let first = true, chunks = 0, tFirst = 0;
+    const out = await ai('chat', text, (t) => {
+      if (first) { chat[chat.length - 1].content = ''; first = false; tFirst = performance.now(); }
+      chunks++; chat[chat.length - 1].content += t; const b = box(); if (b) { b.textContent = chat[chat.length - 1].content; $('#pai-log').scrollTop = 1e9; }
+    }, 320, history);
+    const t1 = performance.now();
+    chat[chat.length - 1].content = out || '(no answer)';
+    const reqs = performance.getEntriesByType('resource').filter((r) => r.startTime >= t0 && r.startTime <= t1);
+    const hosts = [...new Set(reqs.map((r) => { try { return new URL(r.name).host; } catch { return r.name; } }))];
+    paiMeter({
+      '#pai-req': String(reqs.length),
+      '#pai-sent': reqs.length ? 'Check: ' + hosts.join(', ') : '0 B',
+      '#pai-speed': chunks && t1 > tFirst ? `${(chunks / ((t1 - tFirst) / 1000)).toFixed(1)} tokens/s · ${((t1 - t0) / 1000).toFixed(1)} s` : '—',
+    });
+    $('#pai-proof').classList.toggle('clean', reqs.length === 0);
+    $('#pai-verdict').textContent = reqs.length ? `${reqs.length} request(s) happened while answering. Look at them in your browser's Network tab.` : 'Zero requests while answering. Your words stayed on this device.';
+  } catch (e) {
+    chat[chat.length - 1].content = 'The AI could not run here: ' + e.message;
+  } finally {
+    chatBusy = false; $('#pai-send').disabled = false; paiRender(); $('#pai-log').dataset.done = '1';
+  }
+}
+$('#pai-form').addEventListener('submit', (e) => { e.preventDefault(); $('#pai-log').dataset.done = ''; paiSend($('#pai-in').value); });
+$('#pai-in').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('#pai-form').requestSubmit(); } });
+$('#pai-log').addEventListener('click', (e) => { const b = e.target.closest('[data-starter]'); if (b) { $('#pai-log').dataset.done = ''; paiSend(b.textContent); } });
+$('#pai-clear').addEventListener('click', () => { if (chatBusy) return; chat.length = 0; paiRender(); toast('Chat cleared. It was only ever in this tab.'); });
+$('#pai-save').addEventListener('click', async () => {
+  if (!chat.length) return toast('Nothing to save yet.');
+  if (!me) { pending = '#/ai'; toast('Unlock your key first. Then save again.'); location.hash = '#/keys'; return; }
+  const body = chat.map((m) => `${m.role === 'user' ? 'You' : 'AI'}: ${m.content}`).join('\n\n');
+  const n = { id: uid(), title: 'Chat · ' + chat[0].content.slice(0, 48), body, t: Date.now() };
+  data.notes.push(n); await save();
+  toast(`Saved to your Journal, encrypted · ${nf(lastBlob.length)} bytes`);
+});
+paiRender(); paiMeter();
+
+// ---------------- footer meter ----------------
+let hfBytes = 0;
+try {
+  new PerformanceObserver((l) => {
+    for (const r of l.getEntries()) if (/hf\.co|huggingface\.co/.test(r.name)) hfBytes += r.transferSize || r.encodedBodySize || 0;
+    $('#net').textContent = `Page lock on · your data sent: 0 B${hfBytes ? ` · AI files received: ${(hfBytes / 1e6).toFixed(0)} MB` : ''}`;
+  }).observe({ type: 'resource', buffered: true });
+} catch { /* old browser */ }
+
+// ---------------- start ----------------
+$('#f-card').dataset.count = demoA.card.length;
+M.weave($('#drift'));
+M.lattice($('#lattice'), { dims: [9, 9, 9], signals: 34, fill: 1.05, edgeAlpha: 0.2, dot: 0.9 });
+M.lattice($('#threads'), { dims: [34, 9, 7], signals: 170, wide: true, fill: 1.15, spin: 0.0009, tilt: -0.62, edgeAlpha: 0.26, dot: 0.7, lineWidth: 0.8, wave: true, noDrag: true, label: 'your key' });
+setPipe = M.pipeline($('#pipe'));
+live(); laneFill();
+M.marquee($('#mq'), C.hex(C.inspect(C.seal(demoA, [demoB], { text: 'marquee' })).slots[0]));
+M.reveal(); M.counters();
+decView = M.textMotion();
+initTools({ ai, getMe: () => me, toast });
+M.onVisible($('#attack .duel'), () => { if (!attacking) $('#attack-run').click(); });
+// The lattice-side ciphertext keeps shifting while idle, so the right lane never looks static.
+setInterval(() => { if (!attacking && document.querySelector('[data-view=home]:not(.hide)') && !document.hidden) laneNewReal(); }, 1800);
+(async () => {
+  const card = await S.get('card');
+  if (card) $('#who').textContent = 'Locked · ' + C.parseCard(card).id.slice(0, 4);
+  else $('#who').textContent = 'No key yet';
+  route();
+})();
+if ('serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});

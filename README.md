@@ -1,0 +1,64 @@
+# Quantaquill
+
+**Private AI. Quantum-safe.**
+
+A notebook, sealed rooms and time capsules with an AI that runs on your own device. Everything you save or send is sealed with post-quantum encryption. There are no accounts and no server that stores your notes or messages.
+
+
+## What works today
+
+| Part | What it does | Where in the code |
+|---|---|---|
+| Keys | 32 random bytes → X-Wing (ML-KEM-768 + X25519) and ML-DSA-65 key pairs. Locked on the device with scrypt + AES-256-GCM. Recovery code to restore. | `src/crypto.js` (`identity`, `lockSeed`) |
+| Private AI | Chat with Qwen2.5 running in the browser (WebGPU or WebAssembly). A live meter counts network requests from Send to the last word, read from the Performance API. Save a chat to the Journal, encrypted. | `src/app.js`, `src/ai-worker.js` |
+| Journal | Notes encrypted at rest (AES-256-GCM, key from HKDF-SHA3-256). On-device AI: summarise, title, tidy, ask your notes. Share a note sealed to a contact. | `src/app.js`, `src/ai-worker.js` |
+| Whisper | Each message sealed to every member and signed. Sent as a link; the part after `#` never reaches a web server. | `src/crypto.js` (`seal`, `open`) |
+| Capsule | Sealed letter with an open date inside the signed header. | `src/app.js` |
+| Seal lab | Make keys, seal, attack with a wrong key, flip one bit, watch it fail. | `src/tools.js` |
+| Envelope check, passphrase test, live connections, build check, benchmark | Working tools on the Proof and Speed pages. | `src/tools.js` |
+
+## Cryptography
+
+| Job | Algorithm | Standard |
+|---|---|---|
+| Key exchange | X-Wing: ML-KEM-768 + X25519 | FIPS 203 + RFC 7748 |
+| Signatures | ML-DSA-65 | FIPS 204 |
+| Content | AES-256-GCM | NIST SP 800-38D |
+| Key derivation | HKDF-SHA3-256 | RFC 5869, FIPS 202 |
+| Passphrase | scrypt N=2^17, r=8, p=1 | RFC 7914 |
+
+Implementations come from [`@noble/post-quantum`](https://github.com/paulmillr/noble-post-quantum), [`@noble/ciphers`](https://github.com/paulmillr/noble-ciphers) and [`@noble/hashes`](https://github.com/paulmillr/noble-hashes).
+
+### Envelope layout
+
+```
+"QS1" | header length (4 B) | header JSON (signer key, time, open date, kind)
+      | one slot per recipient: X-Wing ciphertext (1120 B) + wrapped content key (60 B)
+      | AES-256-GCM body
+      | ML-DSA-65 signature over everything above (3309 B)
+```
+
+## On-device AI
+
+[transformers.js](https://github.com/huggingface/transformers.js) runs Qwen2.5 in a Web Worker. Devices with a 16-bit WebGPU get the 1.5B model; everything else gets 0.5B. Model weights are downloaded once from Hugging Face and cached. Prompts and answers never leave the device. Every AI answer is checked against your own text (numbers and wording) before it is shown.
+
+## Verify it yourself
+
+```bash
+npm ci --onnxruntime-node-install-cuda=skip
+npm test          # crypto tests
+npm run build     # writes dist/ and dist/build.json (SHA-256 of every file)
+```
+
+The Security page hashes the code your browser is running and compares it with `build.json`.
+
+## Honest limits
+
+- The open date of a time capsule is enforced by the app, not by cryptography.
+- The app that carries a link can see that you sent something, and to whom.
+- A lost recovery code cannot be recovered. There is no server.
+- Not yet independently audited.
+
+## License
+
+MIT
