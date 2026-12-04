@@ -38,6 +38,7 @@
     <a href="/rooms" data-nav="rooms">Whisper</a>
     <a href="/capsule" data-nav="capsule">Capsule</a>
     <a href="/notary" data-nav="notary">Notary</a>
+    <a href="/quantum" data-nav="quantum">Quantum</a>
     <span class="sep" aria-hidden="true"></span>
     <a href="/how" data-nav="how">Lab</a>
     <a href="/security" data-nav="security">Proof</a>
@@ -380,6 +381,49 @@
 
 
 <!-- HOW IT WORKS -->
+<section class="view" data-view="quantum">
+  <div class="page wrap">
+    <header class="phead"><div class="eb">Post-quantum</div><h2 class="pt">Get your wallet <em>quantum-ready.</em></h2><p class="plede">Wallets today sign with ECDSA. A large enough quantum computer running Shor’s algorithm could one day recover a private key from its public key. That computer does not exist yet. These tools show where you stand and let you prepare now, from this browser.</p><ul class="ppoints"><li><b>1 · Check</b><span>Is the key revealed? Signs nothing.</span></li><li><b>2 · Claim</b><span>Bind your wallet to an ML-DSA-65 key.</span></li><li><b>3 · Vault</b><span>Hash-signature vault. Not live yet.</span></li></ul></header>
+    <div class="grid2">
+      <div class="card" id="qx-card">
+        <h3>1 · Check an address</h3>
+        <p>An address shows only a hash of its key until it sends its first transaction. After that, the public key is on chain. That is the part a future quantum computer could target.</p>
+        <label class="f"><span>Wallet address</span><input id="qx-addr" class="mono" placeholder="0x… (public address only)" spellcheck="false" autocomplete="off"></label>
+        <div class="row"><button class="btn" id="qx-go" type="button">Check</button><button class="btn ghost" id="qx-mine" type="button">Use my wallet</button></div>
+        <div class="nv-out" id="qx-out" aria-live="polite"></div>
+        <p class="fine">Checks Robinhood Chain only. If you used the same address on another chain, it may have revealed its key there. We never ask for a seed phrase or private key.</p>
+      </div>
+      <div class="card" id="qc-card">
+        <h3>2 · Claim a quantum-safe key</h3>
+        <p>Your wallet signs a fixed message (no transaction). Your Quantaquill ML-DSA-65 key signs it too. Then the claim’s SHA-256 goes on chain in a 0 ETH transaction to yourself, simulated first. Network fee only.</p>
+        <div class="row"><button class="btn" id="qc-go" type="button">Make a claim</button></div>
+        <p class="mono note" id="qc-st"></p>
+        <div class="cert hide" id="qc-cert">
+          <div class="eb">Post-quantum claim</div>
+          <dl><dt>Wallet</dt><dd class="mono" id="qcc-w"></dd><dt>ML-DSA-65 key</dt><dd class="mono" id="qcc-k"></dd><dt>Recorded</dt><dd id="qcc-t"></dd><dt>Block</dt><dd class="mono" id="qcc-b"></dd><dt>Transaction</dt><dd class="mono" id="qcc-tx"></dd></dl>
+          <div class="row"><button class="btn small" id="qc-copy" type="button">Copy claim link</button></div>
+          <p class="fine">Keep your Quantaquill recovery code safe: the claim is only as useful as your ML-DSA key.</p>
+        </div>
+        <ul class="list" id="qc-list"></ul>
+      </div>
+    </div>
+    <div class="grid2">
+      <div class="card" id="qv-card">
+        <h3>Check a claim</h3>
+        <p>Paste a claim link. Both signatures and the on-chain record are checked from this browser.</p>
+        <div class="row wrapr"><input id="qv-in" class="grow mono" placeholder="Paste a claim link" spellcheck="false" autocomplete="off"><button class="btn ghost" id="qv-go" type="button">Check</button></div>
+        <div class="nv-out" id="qv-out" aria-live="polite"></div>
+      </div>
+      <div class="card">
+        <h3>3 · Quantum-safe vault</h3>
+        <p>A smart contract that releases QUILL only with a hash-based (Lamport) signature, which Shor’s algorithm does not break. It is being written and tested. It is not live, and we will not ask you to deposit anything until it is.</p>
+      </div>
+    </div>
+    <div class="card">
+      <p class="fine">Honest note: nothing here makes an ECDSA wallet quantum-safe. That needs Robinhood Chain to support post-quantum accounts. A claim is evidence, made today, that whoever controls the wallet also held this ML-DSA key; whether a future migration accepts it is up to the chain. Your encryption in Quantaquill is already post-quantum.</p>
+    </div>
+  </div>
+</section>
 <section class="view" data-view="notary">
   <div class="page wrap">
     <header class="phead"><div class="eb">04 · Notary</div><h2 class="pt">Prove a file <em>existed today.</em></h2><p class="plede">Hash a file in this browser and write only the hash to Robinhood Chain. The block time becomes your timestamp. The file never leaves your device, and anyone can check it later with the file and the transaction.</p><ul class="ppoints"><li><b>File stays here</b><span>SHA-256 is computed in your browser. Only 32 bytes go on chain.</span></li><li><b>No contract</b><span>A zero-value transaction to yourself. Nothing to approve.</span></li><li><b>Anyone can check</b><span>The file plus the transaction hash. No account, no server of ours.</span></li></ul></header>
@@ -527,6 +571,7 @@
       <div class="faq-tool"><input id="faq-q" placeholder="Search, or ask anything about Quantaquill" maxlength="200"><button class="btn" id="faq-ask" type="button">Ask the on-device AI</button></div>
       <div class="faq-meta"><span class="mono" id="faq-n"></span></div><div class="ai-out" id="faq-ai"></div></header>
     <div class="faq">
+      <details><summary>What do the post-quantum tools do?</summary><p>Check shows whether an address has revealed its public key on Robinhood Chain (it has once it sends a transaction). Claim links your wallet to your Quantaquill ML-DSA-65 key: the wallet signs a message, the ML-DSA key signs it too, and the claim’s hash is recorded on chain. Neither makes an ECDSA wallet quantum-safe; that needs the chain to add post-quantum accounts.</p></details>
       <details open><summary>What does quantum-safe actually mean here?</summary><p>Today’s chats and wallets mostly rely on elliptic-curve or RSA keys. A large quantum computer running Shor’s algorithm could break those. Quantaquill uses post-quantum encryption: it wraps every message with ML-KEM-768, a lattice-based scheme standardised by NIST in FIPS 203 for which no efficient quantum attack is known, combined with X25519 for today’s security.</p></details>
       <details><summary>What is the ZK holder pass?</summary><p>A pass link that proves its maker held at least 1,000,000 QUILL, without showing which wallet. You register once by sending 0 QUILL to a pass key made from your wallet signature; then your browser makes a zero-knowledge proof that your key is in the holder group. Anyone can check a pass against the chain.</p></details>
       <details><summary>What is a sealed tip?</summary><p>QUILL sent with a private note. The transfer is a normal token transfer you sign in your wallet; the note and the proof of the transfer are sealed so only your contact can read them, and opening the link checks the transfer on chain.</p></details>
@@ -592,7 +637,7 @@
 
 <footer class="foot wrap">
   <div class="fcol"><span class="brand small">Quantaquill</span><p>Private AI. Quantum-safe. Runs in your browser with no accounts and no servers holding your data.</p><div class="mono net" id="net">Page lock on · your data sent: 0 B</div></div>
-  <div class="fcol"><h5>Use it</h5><a href="/ai">Private AI</a><a href="/notebook">Journal</a><a href="/rooms">Whisper</a><a href="/capsule">Capsule</a><a href="/notary">Notary</a><a href="/keys">Vault</a><a href="/holders">Holder perks</a></div>
+  <div class="fcol"><h5>Use it</h5><a href="/ai">Private AI</a><a href="/notebook">Journal</a><a href="/rooms">Whisper</a><a href="/capsule">Capsule</a><a href="/notary">Notary</a><a href="/quantum">Post-quantum</a><a href="/keys">Vault</a><a href="/holders">Holder perks</a></div>
   <div class="fcol"><h5>Check it</h5><a href="/how">Lab</a><a href="/security">Proof</a><a href="/faq">Ask</a><a href="/bench">Speed</a></div>
   <div class="fcol"><h5>Follow</h5><a href="https://ponsfamily.com/launchpad/0x311b566423288605b008b82f6c307bb3e57d7537" target="_blank" rel="noopener">QUILL on Pons</a><a href="https://x.com/quantaquill_app" target="_blank" rel="me noopener">X @quantaquill_app</a><a href="https://github.com/quantaquill-app/quantaquill" target="_blank" rel="me noopener">GitHub</a></div>
   <div class="fcol"><h5>Inside</h5><span class="mono">ML-KEM-768 + X25519</span><span class="mono">ML-DSA-65</span><span class="mono">AES-256-GCM · SHA3-256</span><span class="mono">On-device Qwen2.5</span></div>

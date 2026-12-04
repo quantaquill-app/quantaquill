@@ -6,6 +6,7 @@ import * as Q from './holder.js';
 import * as N from './notary.js';
 import * as TP from './tips.js';
 import * as PS from './pass.js';
+import * as QT from './quantum.js';
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
@@ -72,6 +73,7 @@ function route() {
   if (v === 'roadmap') v = 'bench';
   const toHold = v === 'holders'; if (toHold) v = 'keys';
   if (v === 'keys' && h.startsWith('#pass=')) { $('#zk-in').value = location.href; setTimeout(() => { $('#zk-ver').scrollIntoView({ block: 'center' }); $('#zk-check').click(); }, 120); }
+  if (v === 'quantum' && h.startsWith('#claim=')) { $('#qv-in').value = location.href; setTimeout(() => { $('#qv-card').scrollIntoView({ block: 'center' }); $('#qv-go').click(); }, 120); }
   if (v === 'notary' && h.startsWith('#tx=')) { $('#nv-tx').value = h.slice(4); setTimeout(() => { $('#nv-card').scrollIntoView({ block: 'start' }); toast('Transaction loaded. Now choose the file to check.'); }, 80); }
   if (!document.querySelector(`[data-view="${v}"]`)) v = 'home';
   if (LOCKED_VIEWS.includes(v) && !me) pending = location.pathname;
@@ -88,6 +90,7 @@ function show(v, after) {
   if (me && v === 'rooms') { renderRooms(); renderTips(); }
   if (me && v === 'capsule') renderCapsules();
   if (v === 'notary') renderNotary();
+  if (v === 'quantum') renderQuantum();
   if (after) after();
   decView(view);
   if (v !== 'home' || !location.hash.includes('#how')) window.scrollTo(0, 0);
@@ -595,6 +598,70 @@ $('#pai-save').addEventListener('click', async () => {
   toast(`Saved to your Journal, encrypted · ${nf(lastBlob.length)} bytes`);
 });
 paiRender(); paiMeter();
+
+// ---------------- post-quantum ----------------
+const qLink = (c) => location.origin + '/quantum#claim=' + c.code + '&tx=' + c.tx;
+function renderQuantum() {
+  $('#qc-go').textContent = me ? 'Make a claim' : 'Create or unlock your key first';
+  const list = (me && data.claims) || [];
+  $('#qc-list').innerHTML = list.map((c) => `<li><span class="grow">${esc(Q.short(c.wallet))} → key ${esc(c.key.slice(0, 8))}…<br><span class="mono">${esc(when(c.time))} · block ${nf(c.block)}</span></span><button data-qcopy="${c.id}" type="button">Copy link</button></li>`).join('');
+}
+async function qCheck(addr) {
+  const out = $('#qx-out'); out.className = 'nv-out'; out.textContent = 'Reading Robinhood Chain…';
+  try {
+    const r = await QT.exposure(addr);
+    if (r.kind === 'contract') { out.innerHTML = '<b>This is a smart contract,</b> not a wallet key. Its safety depends on who controls it.'; return; }
+    if (r.kind === 'hidden') { out.classList.add('ok'); out.innerHTML = `<b>Public key not revealed.</b> This address has never sent a transaction on Robinhood Chain, so only a hash of its key is public. Hashes are not broken by Shor’s algorithm.<br><span class="mono">${esc(r.addr)} · 0 transactions sent</span>`; return; }
+    out.innerHTML = `<b>Public key revealed.</b> This address has sent ${nf(r.sent)} transaction${r.sent === 1 ? '' : 's'}, so its public key is on chain. That is normal for every active wallet and safe against today’s computers. A future large quantum computer could target it. You can make a claim below now, and move to a post-quantum account when the chain supports one.<br><span class="mono">${esc(r.addr)}</span>`;
+  } catch (e) { out.classList.add('bad'); out.textContent = e.message; }
+}
+$('#qx-go').addEventListener('click', () => qCheck($('#qx-addr').value));
+$('#qx-mine').addEventListener('click', async () => {
+  try {
+    if (!globalThis.ethereum) throw new Error('No browser wallet found. Paste an address instead.');
+    const [a] = await globalThis.ethereum.request({ method: 'eth_requestAccounts' });
+    $('#qx-addr').value = a; qCheck(a);
+  } catch (e) { toast(e.message || 'Cancelled.'); }
+});
+$('#qc-go').addEventListener('click', async () => {
+  if (!me) return nav('/keys');
+  const b = $('#qc-go'), st = $('#qc-st'); b.disabled = true;
+  try {
+    st.textContent = 'Sign the claim message in your wallet. It is not a transaction.';
+    const rec = await QT.signWithWallet(me);
+    st.textContent = 'Preparing and simulating the record transaction…';
+    const p = await N.prepare(null, QT.dataFor(QT.claimHash(rec)));
+    if (!p.enough) throw new Error('This wallet needs a little ETH on Robinhood Chain for the network fee.');
+    st.textContent = 'Simulation passed. Confirm in your wallet: 0 ETH to yourself, network fee only.';
+    const tx = await N.send(p);
+    st.textContent = 'Sent. Waiting for a block…';
+    const rc = await N.waitReceipt(tx);
+    if (rc.status !== '0x1') throw new Error('The transaction failed on chain.');
+    const code = QT.encode(rec), v = await QT.verify(code, tx);
+    if (!v.ok) throw new Error(v.why);
+    const c = { id: uid(), wallet: v.wallet, key: v.key, tx, block: v.block, time: v.time, code };
+    (data.claims ||= []).unshift(c); await save(); renderQuantum();
+    $('#qcc-w').textContent = c.wallet; $('#qcc-k').textContent = v.id; $('#qcc-t').textContent = new Date(c.time).toLocaleString(); $('#qcc-b').textContent = nf(c.block); $('#qcc-tx').textContent = tx;
+    $('#qc-cert').classList.remove('hide'); $('#qc-copy').dataset.id = c.id;
+    st.textContent = 'Claim recorded.';
+  } catch (e) { st.textContent = e.message || 'Cancelled.'; }
+  finally { b.disabled = false; }
+});
+$('#qc-copy').addEventListener('click', () => { const c = (data.claims || []).find((x) => x.id === $('#qc-copy').dataset.id); if (c) copy(qLink(c), 'Claim link copied. Anyone can check it.'); });
+$('#qc-list').addEventListener('click', (e) => { const c = (data.claims || []).find((x) => x.id === e.target.dataset.qcopy); if (c) copy(qLink(c), 'Claim link copied.'); });
+$('#qv-go').addEventListener('click', async () => {
+  const out = $('#qv-out'), v = $('#qv-in').value.trim();
+  if (!v) return toast('Paste a claim link first.');
+  const m = v.match(/#claim=([A-Za-z0-9_-]+)(?:&tx=(0x[0-9a-fA-F]{64}))?/);
+  out.className = 'nv-out'; out.textContent = 'Checking both signatures and the chain…';
+  try {
+    const r = m ? await QT.verify(m[1], m[2]) : { ok: false, why: 'This is not a claim link.' };
+    out.classList.add(r.ok ? 'ok' : 'bad');
+    out.innerHTML = r.ok
+      ? `<b>Valid claim.</b> Wallet ${esc(r.wallet)} is linked to ML-DSA-65 key ${esc(r.id)}, recorded ${esc(new Date(r.time).toLocaleString())}.<br><span class="mono">block ${nf(r.block)} · ${esc(r.tx)}</span>`
+      : `<b>Not valid.</b> ${esc(r.why)}`;
+  } catch (e) { out.classList.add('bad'); out.textContent = e.message; }
+});
 
 // ---------------- ZK holder pass ----------------
 const ZK = location.origin + '/zk/';

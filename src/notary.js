@@ -38,12 +38,12 @@ async function ensureChain(eth) {
 }
 
 // prepare -> simulate -> you sign in your wallet
-export async function prepare(hash) {
+export async function prepare(hash, data) {
   const eth = globalThis.ethereum;
   if (!eth) throw new Error('No browser wallet found. Open this page in a browser with a wallet extension.');
   const [from] = await eth.request({ method: 'eth_requestAccounts' });
   await ensureChain(eth);
-  const tx = { from, to: from, value: '0x0', data: dataFor(hash) };
+  const tx = { from, to: from, value: '0x0', data: data || dataFor(hash) };
   const [gas, price, bal] = await Promise.all([rpc('eth_estimateGas', [tx]), rpc('eth_gasPrice', []), rpc('eth_getBalance', [from, 'latest'])]);
   const cost = BigInt(gas) * BigInt(price);
   return { eth, tx: { ...tx, gas: '0x' + (BigInt(gas) * 12n / 10n).toString(16) }, cost, enough: BigInt(bal) >= cost * 2n };

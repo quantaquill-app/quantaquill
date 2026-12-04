@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.0 — 2026-12-04
+
+- **Post-quantum tools** (`/quantum`).
+  - *Check*: reads an address's nonce and code from Robinhood Chain and says whether its public key has been revealed (it is once the address sends a transaction). Signs nothing.
+  - *Claim*: the wallet signs a fixed EIP-191 message naming your Quantaquill ML-DSA-65 key (no transaction), the ML-DSA key signs the message plus that signature, and the SHA-256 of the claim is recorded in a zero-value transaction to yourself: input = `0x51514331` ("QQC1") + hash, simulated first. Claim links check both signatures and the record from the browser.
+  - *Vault*: listed as not live. Nothing makes an ECDSA wallet quantum-safe; the page says so.
+
 ## 0.4.0 — 2026-12-04
 
 - **Sealed tips** (Whisper page). Send QUILL with a private note: a plain ERC-20 transfer you sign in your wallet after the app simulates it (`eth_call` must return true, then `eth_estimateGas`). The note and the transaction proof are sealed to the contact's key; opening the link finds the matching QUILL `Transfer` in the receipt and shows whether it checks out.

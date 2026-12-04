@@ -498,3 +498,8 @@ b.warn{color:#c98a1b}
 .zkp .note{font-size:12px;color:var(--mute)}
 @media (max-width:720px){.zg{grid-template-columns:1fr}}
 .zsteps .btn.small,.cert .btn.small{width:auto}
+
+/* post-quantum */
+#qx-card .row,#qc-card .row{align-items:center}
+#qc-card .note{font-size:12px;color:var(--mute)}
+[data-view=quantum] .grid2+.grid2{margin-top:24px}
