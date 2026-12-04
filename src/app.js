@@ -488,7 +488,7 @@ function paiGround(out, facts) {
   const sn = new Set(nums(facts));
   const keep = sentences(out || '').filter((l) => !nums(l).some((n) => !sn.has(n)) && grounded(l, facts));
   if (keep.length && keep.length >= sentences(out || '').length * 0.6) return keep.join(' ');
-  return facts + '\n\n(From Quantaquill\'s own FAQ, word for word. The AI answer did not match these facts, so it was not shown.)';
+  return facts + '\n\n— Quantaquill FAQ';
 }
 async function paiSend(text) {
   text = text.trim();

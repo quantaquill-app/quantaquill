@@ -341,7 +341,7 @@ section.cta-band{margin-bottom:100px}
 .compare,.uses{padding-top:70px;padding-bottom:20px}
 .compare h2,.uses h2{margin-bottom:30px}
 
-.foot{grid-template-columns:1.6fr 1fr 1fr 1.2fr;padding-top:44px;padding-bottom:50px;background:rgba(242,238,229,.9)}
+.foot{grid-template-columns:1.6fr 1fr 1fr 1.2fr 1fr;padding-top:44px;padding-bottom:50px;background:rgba(242,238,229,.9)}
 .fcol{display:flex;flex-direction:column;gap:8px}
 .fcol h5{font:12px SplineMono,monospace;letter-spacing:.1em;text-transform:uppercase;color:var(--red);font-weight:400;margin-bottom:6px}
 .fcol a{color:var(--ink);font-size:15px}
@@ -433,3 +433,6 @@ b.warn{color:#c98a1b}
 @media (max-width:860px){.pai{grid-template-columns:1fr}.pai-log{height:380px;padding:16px}.msg{max-width:96%}}
 .links a{white-space:nowrap}
 .who{white-space:nowrap}
+
+.soc{display:flex;gap:8px}.soc a{width:34px;height:34px;display:grid;place-items:center;border:1.5px solid var(--line);color:var(--ink)}.soc a:hover{background:var(--ink);color:var(--paper)}
+@media (max-width:600px){.nav .soc{display:none}}
