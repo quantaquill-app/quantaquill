@@ -16,12 +16,23 @@ A notebook, sealed rooms and time capsules with an AI that runs on your own devi
 | Journal | Notes encrypted at rest (AES-256-GCM, key from HKDF-SHA3-256). On-device AI: summarise, title, tidy, ask your notes. Share a note sealed to a contact. | `src/app.js`, `src/ai-worker.js` |
 | Whisper | Each message sealed to every member and signed. Sent as a link; the part after `#` never reaches a web server. | `src/crypto.js` (`seal`, `open`) |
 | Capsule | Sealed letter with an open date inside the signed header. | `src/app.js` |
+| Holder perks | Link a wallet by signing a plain message (no transaction). The QUILL balance is read from Robinhood Chain; 1,000,000 QUILL unlocks unlimited rooms and capsules, the Qwen3 1.7B model on supported GPUs and a Holder badge. | `src/holder.js`, `src/app.js` |
 | Seal lab | Make keys, seal, attack with a wrong key, flip one bit, watch it fail. | `src/tools.js` |
 | Envelope check, passphrase test, live connections, build check, benchmark | Working tools on the Proof and Speed pages. | `src/tools.js` |
 
 ## Built in the open
 
 The live site is built from this repository by GitHub Actions (`.github/workflows/pages.yml`) and published to GitHub Pages. The build is reproducible: `npm ci && npm run build` writes `dist/build.json` with the SHA-256 of every file, and the **Proof** page on the live site hashes the code your browser is running and compares it with that manifest.
+
+## Token
+
+QUILL is the official Quantaquill token on Robinhood Chain.
+
+- Contract: `0x311b566423288605b008b82f6c307bb3e57d7537`
+- Launch page: [Pons](https://ponsfamily.com/launchpad/0x311b566423288605b008b82f6c307bb3e57d7537)
+- Used in the app for [holder perks](https://quantaquill.com/holders). The same address is shown on [quantaquill.com](https://quantaquill.com) and hard-coded in `src/holder.js`.
+
+Encryption keys are never derived from a wallet. The app works fully without the token.
 
 ## Cryptography
 
