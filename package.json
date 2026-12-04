@@ -2,13 +2,23 @@
   "name": "quantaquill",
   "version": "0.1.0",
   "description": "Private AI. Quantum-safe. A notebook, sealed rooms and time capsules with on-device AI and post-quantum encryption.",
-  "main": "index.js",
   "scripts": {
     "build": "node build.mjs",
     "test": "node --test tests/*.test.mjs",
     "e2e": "node e2e.cjs"
   },
-  "keywords": [],
+  "keywords": [
+    "post-quantum",
+    "quantum-safe",
+    "ml-kem",
+    "ml-dsa",
+    "x-wing",
+    "end-to-end-encryption",
+    "on-device-ai",
+    "webgpu",
+    "privacy",
+    "notes"
+  ],
   "author": "",
   "license": "MIT",
   "type": "module",
@@ -22,5 +32,13 @@
     "@noble/post-quantum": "^0.7.1",
     "esbuild": "^0.28.2"
   },
-  "private": true
+  "private": true,
+  "homepage": "https://quantaquill.com",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/quantaquill-app/quantaquill.git"
+  },
+  "bugs": {
+    "url": "https://github.com/quantaquill-app/quantaquill/issues"
+  }
 }

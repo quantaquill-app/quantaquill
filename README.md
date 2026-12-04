@@ -1,5 +1,7 @@
 # Quantaquill
 
+[![ci](https://github.com/quantaquill-app/quantaquill/actions/workflows/ci.yml/badge.svg)](https://github.com/quantaquill-app/quantaquill/actions/workflows/ci.yml) [![pages](https://github.com/quantaquill-app/quantaquill/actions/workflows/pages.yml/badge.svg)](https://github.com/quantaquill-app/quantaquill/actions/workflows/pages.yml) [![license: MIT](https://img.shields.io/badge/license-MIT-151412)](LICENSE)
+
 **Private AI. Quantum-safe.** Live at **[quantaquill.com](https://quantaquill.com)**.
 
 A notebook, sealed rooms and time capsules with an AI that runs on your own device. Everything you save or send is sealed with post-quantum encryption. There are no accounts and no server that stores your notes or messages.
@@ -62,6 +64,13 @@ The Security page hashes the code your browser is running and compares it with `
 - The app that carries a link can see that you sent something, and to whom.
 - A lost recovery code cannot be recovered. There is no server.
 - Not yet independently audited.
+
+## Docs
+
+- [Formats](docs/format.md): key derivation, key cards, envelope layout byte by byte
+- [Threat model](docs/threat-model.md): what it protects and what it does not
+- [Verify the live site](docs/verify.md)
+- [Security policy](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md)
 
 ## License
 
