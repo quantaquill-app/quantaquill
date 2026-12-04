@@ -578,3 +578,5 @@ setInterval(() => { if (!attacking && document.querySelector('[data-view=home]:n
   route();
 })();
 if ('serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
+
+document.addEventListener('click', (e) => { const b = e.target.closest('[data-copy]'); if (!b) return; navigator.clipboard.writeText(b.dataset.copy).then(() => toast('Contract address copied.'), () => toast(b.dataset.copy)); });
