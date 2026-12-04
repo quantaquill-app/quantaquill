@@ -439,3 +439,19 @@ b.warn{color:#c98a1b}
 
 .ca{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:30px;padding:12px 14px;border:1.5px solid var(--line);background:rgba(247,244,236,.8);max-width:640px}.ca-k{font:12px SplineMono;letter-spacing:.12em;text-transform:uppercase;color:var(--red)}.ca-v{font:13px SplineMono;word-break:break-all;flex:1;min-width:0}
 @media (max-width:600px){.ca-k,.ca-v{flex-basis:100%}.ca-v{font-size:12px}}
+
+/* holder perks */
+.who.holder{background:var(--red);border-color:var(--red);color:#fff}
+.who.holder::after{content:" · Holder"}
+.hold-top{display:flex;align-items:baseline;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.hstate{font-size:12px;letter-spacing:.08em;text-transform:uppercase;border:1.5px solid var(--line);padding:6px 10px;color:var(--mute)}
+.hstate.on{background:var(--red);border-color:var(--red);color:#fff}
+.hperks{list-style:none;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;margin:18px 0;border-top:1.5px solid var(--line)}
+.hperks li{padding:14px 14px 14px 0;border-bottom:1px solid #cfc8b9;min-width:0}
+.hperks li b{display:block;font-weight:600}
+.hperks li span{font-size:14px;color:var(--mute)}
+.hperks li.on b::before{content:"✓ ";color:var(--red)}
+.hold .row{align-items:center}
+.hold .note{font-size:12px;color:var(--mute)}
+@media (max-width:820px){.hperks{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:480px){.hperks{grid-template-columns:1fr}}

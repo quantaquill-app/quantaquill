@@ -8,6 +8,8 @@ env.backends.onnx.wasm.wasmPaths = new URL('./ort/', self.location.href).href;
 const MODELS = {
   big: { id: 'onnx-community/Qwen2.5-1.5B-Instruct', dtype: 'q4f16', label: 'Qwen2.5 1.5B' },
   small: { id: 'onnx-community/Qwen2.5-0.5B-Instruct', label: 'Qwen2.5 0.5B' },
+  // QUILL holders on a GPU with 16-bit float support get the newer, larger model.
+  holder: { id: 'onnx-community/Qwen3-1.7B-ONNX', dtype: 'q4f16', label: 'Qwen3 1.7B', think: true },
 };
 const SYS = {
   summarize: 'Summarize the user\'s note in 2 to 4 short bullet points. Use only what the note says. Plain text, each bullet starts with "- ".',
@@ -25,7 +27,7 @@ const SHOT = {
   title: ['Note:\nCall the bank on Monday about the 450 EUR fee. Book the restaurant for Dad\'s birthday.', 'Bank fee and birthday plans'],
   tidy: ['Note:\nbank monday 450 eur fee?? also dads bday 12th - restaurant', 'Call the bank on Monday about the 450 EUR fee.\nDad\'s birthday is on the 12th: book a restaurant.'],
 };
-let llm = null;
+let llm = null, spec = null;
 async function gpu() { try { const a = self.navigator.gpu && await self.navigator.gpu.requestAdapter(); return a ? { ok: true, f16: a.features.has('shader-f16') } : { ok: false }; } catch { return { ok: false }; } }
 
 self.onmessage = async ({ data: m }) => {
@@ -35,10 +37,10 @@ self.onmessage = async ({ data: m }) => {
       const g = await gpu();
       const device = g.ok ? 'webgpu' : 'wasm';
       // The 1.5B model needs 16-bit float GPU support; anything else gets the light model.
-      const spec = g.ok && g.f16 ? MODELS.big : MODELS.small;
+      spec = g.ok && g.f16 ? (m.holder ? MODELS.holder : MODELS.big) : MODELS.small;
       const dtype = spec.dtype || (device === 'webgpu' ? 'q4' : 'int8');
       llm = await pipeline('text-generation', spec.id, { device, dtype, progress_callback: (p) => { if (p.status === 'progress') self.postMessage({ type: 'progress', file: p.file, loaded: p.loaded, total: p.total }); } });
-      return reply({ ok: true, model: spec.label, device });
+      return reply({ ok: true, model: spec.label, device, holder: !!m.holder });
     }
     if (m.type === 'run') {
       const streamer = new TextStreamer(llm.tokenizer, { skip_prompt: true, callback_function: (t) => self.postMessage({ type: 'token', id: m.id, t }) });
@@ -46,7 +48,14 @@ self.onmessage = async ({ data: m }) => {
       const text = SHOT[m.task] ? 'Note:\n' + m.text.slice(0, 6000) : m.text.slice(0, 6000);
       const chatShot = m.task === 'chat' ? [{ role: 'user', content: 'Write a short message telling my friend I will be 10 minutes late.' }, { role: 'assistant', content: 'Hi! Sorry, I am running about 10 minutes late. I will be there soon.' }] : [];
       const turns = Array.isArray(m.history) ? m.history.slice(-8).map((x) => ({ role: x.role === 'assistant' ? 'assistant' : 'user', content: String(x.content).slice(0, 2000) })) : [];
-      const out = await llm([{ role: 'system', content: SYS[m.task] }, ...shot, ...chatShot, ...turns, { role: 'user', content: text }], { max_new_tokens: m.max || 220, do_sample: false, streamer });
+      const msgs = [{ role: 'system', content: SYS[m.task] }, ...shot, ...chatShot, ...turns, { role: 'user', content: text }];
+      const opts = { max_new_tokens: m.max || 220, do_sample: false, streamer };
+      if (spec.think) { // Qwen3: build the prompt with thinking switched off, so it answers straight away
+        const prompt = llm.tokenizer.apply_chat_template(msgs, { tokenize: false, add_generation_prompt: true, enable_thinking: false });
+        const out = await llm(prompt, { ...opts, return_full_text: false, add_special_tokens: false });
+        return reply({ ok: true, out: out[0].generated_text.replace(/<think>[\s\S]*?<\/think>/g, '').trim() });
+      }
+      const out = await llm(msgs, opts);
       return reply({ ok: true, out: out[0].generated_text.at(-1).content.trim() });
     }
   } catch (e) { reply({ ok: false, error: String(e && e.message || e) }); }

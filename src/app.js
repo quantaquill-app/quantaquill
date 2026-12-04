@@ -2,6 +2,7 @@ import * as C from './crypto.js';
 import * as S from './store.js';
 import * as M from './motion.js';
 import { initTools } from './tools.js';
+import * as Q from './holder.js';
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
@@ -47,6 +48,13 @@ function addContact(name, cardStr) {
   return c;
 }
 const recipient = (c) => C.parseCard(c.card);
+const holder = () => !!me && Q.isHolder(data.holder);
+function holdBadge() { $('#who').classList.toggle('holder', holder()); $('#who').title = holder() ? 'QUILL holder perks on' : ''; }
+// Free limits apply only to new rooms and capsules; nothing already made is touched.
+function overLimit(kind) {
+  if (holder() || data[kind].length < Q.FREE[kind]) return false;
+  toast(`Free keys hold ${Q.FREE[kind]} ${kind}. Hold 1,000,000 QUILL for unlimited. See Vault.`); return true;
+}
 
 // ---------------- routing ----------------
 const LOCKED_VIEWS = ['notebook', 'rooms', 'capsule'];
@@ -144,13 +152,15 @@ async function renderKeys() {
   $('#k-ready').classList.toggle('hide', !me);
   if (!me) { setTimeout(() => (lock ? $('#u-pass') : $('#k-pass')).focus(), 50); return; }
   $('#my-fp').textContent = me.id;
+  renderHolder();
   $('#c-list').innerHTML = data.contacts.length ? data.contacts.map((c) => `<li><span class="grow">${esc(c.name)}</span><span class="mono">${c.id}</span><button data-cdel="${c.id}" type="button">Remove</button></li>`).join('') : '<li class="mono">No contacts yet.</li>';
 }
 async function enter(seed) {
   me = C.identity(seed);
   await loadData();
   await S.set('card', C.b64u(me.card));
-  $('#who').textContent = me.id.slice(0, 9); $('#who').classList.add('open');
+  $('#who').textContent = me.id.slice(0, 9); $('#who').classList.add('open'); holdBadge();
+  if (data.holder && Date.now() - data.holder.at > 6 * 3600e3) Q.balance(data.holder.addr).then(async (b) => { data.holder.bal = b; data.holder.at = Date.now(); await save(); holdBadge(); resetAI(); }).catch(() => {});
   if (pending) { const p = pending; pending = null; if (p.startsWith('#')) { location.hash = p; route(); } else nav(p); } else renderKeys();
 }
 $('#k-create').addEventListener('click', async () => {
@@ -197,6 +207,26 @@ $('#c-add').addEventListener('click', async () => {
   try { const c = addContact($('#c-name').value.trim(), $('#c-card').value); await save(); $('#c-name').value = $('#c-card').value = ''; renderKeys(); toast(`${c.name} added · ${c.id}`); }
   catch (e) { toast(e.message); }
 });
+function renderHolder() {
+  const h = data.holder, on = Q.isHolder(h);
+  $('#h-state').textContent = !h ? 'No wallet linked' : on ? 'Holder perks on' : 'Linked · below 1,000,000 QUILL';
+  $('#h-state').classList.toggle('on', on);
+  $('#h-info').textContent = h ? `${Q.short(h.addr)} · ${Q.fmt(h.bal)} QUILL · checked ${when(h.at)}` : '';
+  $('#h-link').textContent = h ? 'Re-check balance' : 'Link wallet';
+  $('#h-unlink').classList.toggle('hide', !h);
+  $$('#h-perks li').forEach((li) => li.classList.toggle('on', on));
+}
+$('#h-link').addEventListener('click', async () => {
+  const b = $('#h-link'); b.disabled = true; b.textContent = 'Check your wallet…';
+  try {
+    if (data.holder) { data.holder.bal = await Q.balance(data.holder.addr); data.holder.at = Date.now(); }
+    else data.holder = await Q.link();
+    await save(); holdBadge(); resetAI();
+    toast(holder() ? 'Holder perks on. Thank you for holding QUILL.' : `Linked. ${Q.fmt(data.holder.bal)} QUILL found; perks start at 1,000,000.`);
+  } catch (e) { toast(e.message || 'Cancelled.'); }
+  finally { b.disabled = false; renderHolder(); }
+});
+$('#h-unlink').addEventListener('click', async () => { data.holder = undefined; await save(); holdBadge(); resetAI(); renderHolder(); toast('Wallet unlinked from this device.'); });
 $('#c-list').addEventListener('click', async (e) => {
   const id = e.target.dataset.cdel; if (!id) return;
   data.contacts = data.contacts.filter((c) => c.id !== id); await save(); renderKeys();
@@ -223,11 +253,13 @@ function ensureAI() {
       m.ok ? w.res(m) : w.rej(new Error(m.error));
     };
     $('#ai-bar').classList.remove('hide');
-    aiReady = call({ type: 'load' }).then((r) => { aiInfo = r; paiMeter(); $('#ai-txt').textContent = `AI ready · ${r.model} · on this device`; $('#ai-pct').style.width = '100%'; setTimeout(() => $('#ai-bar').classList.add('hide'), 2500); return r; })
+    aiReady = call({ type: 'load', holder: holder() }).then((r) => { aiInfo = r; paiMeter(); $('#ai-txt').textContent = `AI ready · ${r.model} · on this device`; $('#ai-pct').style.width = '100%'; setTimeout(() => $('#ai-bar').classList.add('hide'), 2500); return r; })
       .catch((e) => { $('#ai-txt').textContent = 'The AI could not start on this device: ' + e.message; worker = null; throw e; });
   }
   return aiReady;
 }
+// Holder status changed: the next message loads the matching model.
+function resetAI() { if (!worker || (aiInfo && aiInfo.holder === holder())) return; worker.terminate(); worker = null; aiReady = null; aiInfo = null; paiMeter(); }
 function ai(task, text, onToken, max, history) {
   return ensureAI().then(() => call({ type: 'run', task, text, max, history }, onToken)).then((r) => r.out);
 }
@@ -366,6 +398,7 @@ function renderRooms() {
 }
 $('#r-list').addEventListener('click', (e) => { const li = e.target.closest('li'); if (li) { room = li.dataset.id; renderRooms(); } });
 $('#r-new').addEventListener('click', () => {
+  if (overLimit('rooms')) return;
   pick($('#r-ai'), 'Who is in the room?', true, async (cs) => {
     const name = prompt('Room name', cs.map((c) => c.name).join(' & ')) || 'Room';
     const r = { id: uid(), name: name.slice(0, 60), members: cs.map((c) => c.id), msgs: [] };
@@ -419,6 +452,7 @@ function renderCapsules() {
 }
 $('#cap-seal').addEventListener('click', async () => {
   const text = $('#cap-body').value.trim(); if (!text) return toast('Write the letter first.');
+  if (overLimit('capsules')) return;
   const openAt = new Date($('#cap-date').value + 'T00:00:00').getTime();
   if (!(openAt > Date.now())) return toast('Pick a date in the future.');
   const to = $('#cap-to').value, c = data.contacts.find((x) => x.id === to);
@@ -516,7 +550,7 @@ async function paiSend(text) {
     const out = await ai('chat', prompt, (t) => {
       if (first) { chat[chat.length - 1].content = ''; first = false; tFirst = performance.now(); }
       chunks++; chat[chat.length - 1].content += t; const b = box(); if (b) { b.textContent = chat[chat.length - 1].content; $('#pai-log').scrollTop = 1e9; }
-    }, 320, aiInfo && /1\.5B/.test(aiInfo.model) ? history : []); // the 0.5B model mixes up earlier turns, so it answers each message on its own
+    }, 320, aiInfo && /1\.[57]B/.test(aiInfo.model) ? history : []); // the 0.5B model mixes up earlier turns, so it answers each message on its own
     const t1 = performance.now();
     chat[chat.length - 1].content = facts ? paiGround(out, facts) : (out || '(no answer)');
     const reqs = performance.getEntriesByType('resource').filter((r) => r.startTime >= t0 && r.startTime <= t1);

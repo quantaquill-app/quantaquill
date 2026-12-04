@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <base href="/">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' https://huggingface.co https://*.hf.co; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' https://huggingface.co https://*.hf.co https://rpc.mainnet.chain.robinhood.com; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <title>Quantaquill · Private AI. Quantum-safe.</title>
 <meta name="description" content="Private AI that runs on your own device, with a notebook, private rooms and time capsules. Everything is sealed with post-quantum encryption (ML-KEM-768 + X25519, ML-DSA-65).">
@@ -238,6 +238,18 @@
         <div class="row wrapr"><input id="c-name" placeholder="Name" maxlength="40"><input id="c-card" class="grow mono" placeholder="Key card" spellcheck="false"><button class="btn" id="c-add" type="button">Add</button></div>
         <ul class="list" id="c-list"></ul>
       </div>
+      <div class="card hold" id="h-card">
+        <div class="hold-top"><h3>QUILL holder perks</h3><span class="hstate mono" id="h-state">No wallet linked</span></div>
+        <p>Hold 1,000,000 QUILL on Robinhood Chain and link your wallet. Your wallet signs a plain message: no transaction, no approval, nothing moves. The balance is read from the chain, and the address is stored only inside your encrypted data on this device.</p>
+        <ul class="hperks" id="h-perks">
+          <li><b>Unlimited rooms</b><span>Free keys hold 5.</span></li>
+          <li><b>Unlimited capsules</b><span>Free keys hold 5.</span></li>
+          <li><b>Larger AI model</b><span>Qwen3 1.7B on GPUs with 16-bit float support.</span></li>
+          <li><b>Holder badge</b><span>On your key button, while unlocked.</span></li>
+        </ul>
+        <div class="row"><button class="btn" id="h-link" type="button">Link wallet</button><button class="ul" id="h-unlink" type="button">Unlink</button><span class="mono note" id="h-info"></span></div>
+        <p class="fine">Your encryption keys are never derived from the wallet: wallet signatures are not quantum-safe, your keys are. Perks are checked by this app on your device. Checking the balance sends your address to the public Robinhood Chain RPC.</p>
+      </div>
     </div>
   </div>
 </section>
@@ -449,6 +461,7 @@
       <div class="faq-meta"><span class="mono" id="faq-n"></span></div><div class="ai-out" id="faq-ai"></div></header>
     <div class="faq">
       <details open><summary>What does quantum-safe actually mean here?</summary><p>Today’s chats and wallets mostly rely on elliptic-curve or RSA keys. A large quantum computer running Shor’s algorithm could break those. Quantaquill uses post-quantum encryption: it wraps every message with ML-KEM-768, a lattice-based scheme standardised by NIST in FIPS 203 for which no efficient quantum attack is known, combined with X25519 for today’s security.</p></details>
+      <details><summary>What do QUILL holders get?</summary><p>Hold 1,000,000 QUILL and link your wallet on the Vault page. You get unlimited rooms and capsules (free keys hold 5 of each), the larger Qwen3 1.7B model on GPUs with 16-bit float support, and a Holder badge. Linking is a signed message, not a transaction: nothing moves and nothing is approved.</p></details>
       <details><summary>Does the AI send my notes anywhere?</summary><p>No. The model runs inside your browser on your own hardware. The only network traffic is the one-time download of public model files. You can watch it in the footer meter.</p></details>
       <details><summary>Where are my notes and messages stored?</summary><p>Notes live encrypted in your browser’s storage on this device. Messages and capsules live inside the links you send. There is no Quantaquill server holding any of it.</p></details>
       <details><summary>What happens if I lose my recovery code?</summary><p>If this browser’s data is cleared and you have no recovery code, your key and notes are gone for good. Write the code on paper and keep it somewhere safe. Never screenshot it or paste it into a chat.</p></details>

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.0 — 2026-12-04
+
+- **QUILL holder perks** (Vault page). Link a wallet by signing a plain message (EIP-191 personal_sign, no transaction, no approval). The signature is checked in the browser and the QUILL balance is read from the public Robinhood Chain RPC. Holding 1,000,000 QUILL unlocks unlimited rooms and capsules (free keys hold 5 of each), the larger Qwen3 1.7B model on GPUs with 16-bit float support, and a Holder badge on the key button.
+- The wallet address and balance are stored only inside the encrypted data on the device. Encryption keys are never derived from the wallet.
+- Content Security Policy now allows `https://rpc.mainnet.chain.robinhood.com` for the balance check.
+
 ## 0.1.0 — 2026-12-04
 
 First public release. Live at https://quantaquill.com.
