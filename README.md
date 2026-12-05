@@ -19,6 +19,7 @@ A notebook, sealed rooms and time capsules with an AI that runs on your own devi
 | Sealed tips | Send QUILL with a sealed note. The transfer is simulated, then signed in your wallet; the note and the transaction proof are sealed to your contact, and opening it checks the transfer on chain. | `src/tips.js`, `src/app.js` |
 | ZK holder pass | Prove you hold 1,000,000 QUILL without revealing your wallet (Groth16, Poseidon Merkle tree of registered holders rebuilt from chain data). | `src/pass.js`, `circuits/quillpass.circom`, `zk/` |
 | Post-quantum tools | Check whether a wallet's public key is revealed on chain; link a wallet to your ML-DSA-65 key with an on-chain claim (`QQC1` record). | `src/quantum.js` |
+| Quantum Vault | Seal any file (up to 200 MB) to your key and your contacts' keys. Saved as a `.qqf` file you keep anywhere; opening it checks the ML-DSA-65 signature first. Nothing is uploaded. | `src/files.js`, `src/app.js` |
 | Notary | Hash a file in the browser and record only its SHA-256 on Robinhood Chain (a zero-value transaction to yourself, input `QQN1` + hash). Check any file later with the file and the transaction hash. | `src/notary.js`, `src/app.js` |
 | Holder perks | Link a wallet by signing a plain message (no transaction). The QUILL balance is read from Robinhood Chain; 1,000,000 QUILL unlocks unlimited rooms and capsules, the Qwen3 1.7B model on supported GPUs and a Holder badge. | `src/holder.js`, `src/app.js` |
 | Seal lab | Make keys, seal, attack with a wrong key, flip one bit, watch it fail. | `src/tools.js` |
@@ -59,6 +60,15 @@ Implementations come from [`@noble/post-quantum`](https://github.com/paulmillr/n
       | ML-DSA-65 signature over everything above (3309 B)
 ```
 
+Sealed files (`.qqf`, Quantum Vault):
+
+```
+"QQF1" | header length (4 B) | header JSON (name, type, size, chunk size, recipients, signer key, time)
+       | one slot per recipient: X-Wing ciphertext (1120 B) + nonce (12 B) + wrapped file key (48 B)
+       | 1 MiB chunks: nonce (12 B) + AES-256-GCM (AAD = header | chunk index | last flag)
+       | ML-DSA-65 signature over SHA3-256 of everything above (3309 B)
+```
+
 ## On-device AI
 
 [transformers.js](https://github.com/huggingface/transformers.js) runs Qwen2.5 in a Web Worker. Devices with a 16-bit WebGPU get the 1.5B model; everything else gets 0.5B. Model weights are downloaded once from Hugging Face and cached. Prompts and answers never leave the device. Every AI answer is checked against your own text (numbers and wording) before it is shown.
@@ -78,6 +88,7 @@ The Security page hashes the code your browser is running and compares it with `
 - The open date of a time capsule is enforced by the app, not by cryptography.
 - The app that carries a link can see that you sent something, and to whom.
 - A lost recovery code cannot be recovered. There is no server.
+- Sealed files are opened in memory, so very large files need a device with enough RAM. The file name and size are visible in a sealed file's header.
 - Not yet independently audited.
 
 ## Docs

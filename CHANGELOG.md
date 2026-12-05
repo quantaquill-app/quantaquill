@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.0 — 2026-12-05
+
+- **Quantum Vault** (`/vault`). Seal any file up to 200 MB in the browser, to your own key and to any contacts. A fresh AES-256-GCM key encrypts the file in 1 MiB chunks; that key is wrapped to each recipient with X-Wing (ML-KEM-768 + X25519). Each chunk's associated data binds the header, its index and a last-chunk flag, so chunks can't be reordered, dropped or cut off. The sender signs a SHA3-256 digest of the whole file with ML-DSA-65. The result is a `.qqf` file you keep anywhere; nothing is uploaded.
+- *Try it* card: seals and reopens a file with a throwaway key, no account needed.
+- The key page is now labelled **Keys**. The Lamport contract card on the Quantum page is now called **Hash-signature vault** (still not live).
+- Tests: `node --test tests/*.test.mjs` (sealed-file roundtrip, edge sizes, multiple recipients, tamper, truncation).
+
 ## 0.5.0 — 2026-12-04
 
 - **Post-quantum tools** (`/quantum`).

@@ -39,6 +39,7 @@
     <a href="/capsule" data-nav="capsule">Capsule</a>
     <a href="/notary" data-nav="notary">Notary</a>
     <a href="/quantum" data-nav="quantum">Quantum</a>
+    <a href="/vault" data-nav="vault">Vault</a>
     <span class="sep" aria-hidden="true"></span>
     <a href="/how" data-nav="how">Lab</a>
     <a href="/security" data-nav="security">Proof</a>
@@ -199,7 +200,7 @@
 
 <section class="view" data-view="keys">
   <div class="page wrap">
-    <header class="phead"><div class="eb">Vault</div><h2 class="pt">One key. <em>Yours alone.</em></h2><p class="plede">Quantaquill has no accounts and no passwords on a server. You hold a single 32-byte key made in this browser. Your public key card lets people seal things to you; the recovery code brings everything back on a new device.</p></header>
+    <header class="phead"><div class="eb">Keys</div><h2 class="pt">One key. <em>Yours alone.</em></h2><p class="plede">Quantaquill has no accounts and no passwords on a server. You hold a single 32-byte key made in this browser. Your public key card lets people seal things to you; the recovery code brings everything back on a new device.</p></header>
 
     <div id="k-new" class="card hide">
       <h3>Create your key</h3>
@@ -383,7 +384,7 @@
 <!-- HOW IT WORKS -->
 <section class="view" data-view="quantum">
   <div class="page wrap">
-    <header class="phead"><div class="eb">Post-quantum</div><h2 class="pt">Get your wallet <em>quantum-ready.</em></h2><p class="plede">Wallets today sign with ECDSA. A large enough quantum computer running Shor’s algorithm could one day recover a private key from its public key. That computer does not exist yet. These tools show where you stand and let you prepare now, from this browser.</p><ul class="ppoints"><li><b>1 · Check</b><span>Is the key revealed? Signs nothing.</span></li><li><b>2 · Claim</b><span>Bind your wallet to an ML-DSA-65 key.</span></li><li><b>3 · Vault</b><span>Hash-signature vault. Not live yet.</span></li></ul></header>
+    <header class="phead"><div class="eb">Post-quantum</div><h2 class="pt">Get your wallet <em>quantum-ready.</em></h2><p class="plede">Wallets today sign with ECDSA. A large enough quantum computer running Shor’s algorithm could one day recover a private key from its public key. That computer does not exist yet. These tools show where you stand and let you prepare now, from this browser.</p><ul class="ppoints"><li><b>1 · Check</b><span>Is the key revealed? Signs nothing.</span></li><li><b>2 · Claim</b><span>Bind your wallet to an ML-DSA-65 key.</span></li><li><b>3 · Hash-signature vault</b><span>A Lamport contract. Not live yet.</span></li></ul></header>
     <div class="grid2">
       <div class="card" id="qx-card">
         <h3>1 · Check an address</h3>
@@ -415,13 +416,47 @@
         <div class="nv-out" id="qv-out" aria-live="polite"></div>
       </div>
       <div class="card">
-        <h3>3 · Quantum-safe vault</h3>
-        <p>A smart contract that releases QUILL only with a hash-based (Lamport) signature, which Shor’s algorithm does not break. It is being written and tested. It is not live, and we will not ask you to deposit anything until it is.</p>
+        <h3>3 · Hash-signature vault</h3>
+        <p>Not to be confused with the <a class="ul" href="/vault">Quantum Vault</a> for files, which is live. This is a smart contract that releases QUILL only with a hash-based (Lamport) signature, which Shor’s algorithm does not break. It is being written and tested. It is not live, and we will not ask you to deposit anything until it is.</p>
       </div>
     </div>
     <div class="card">
       <p class="fine">Honest note: nothing here makes an ECDSA wallet quantum-safe. That needs Robinhood Chain to support post-quantum accounts. A claim is evidence, made today, that whoever controls the wallet also held this ML-DSA key; whether a future migration accepts it is up to the chain. Your encryption in Quantaquill is already post-quantum.</p>
     </div>
+  </div>
+</section>
+<section class="view" data-view="vault">
+  <div class="page wrap">
+    <header class="phead"><div class="eb">Quantum Vault</div><h2 class="pt">Seal any file. <em>Quantum-safe.</em></h2><p class="plede">Contracts, ID scans, photos, a seed-phrase backup. Seal any file in this browser so only the keys you choose can open it, today and after quantum computers arrive. Keep the sealed file anywhere: a USB stick, a cloud drive, an email to yourself. It is never uploaded to us.</p><ul class="ppoints"><li><b>ML-KEM-768 + X25519</b><span>The key wrap a quantum computer can’t break, plus today’s curve.</span></li><li><b>Signed ML-DSA-65</b><span>Change one byte anywhere and it refuses to open.</span></li><li><b>Never uploaded</b><span>Sealed and opened on this device. Up to 200 MB.</span></li></ul></header>
+    <div class="card" id="vt-card">
+      <h3>Try it in 10 seconds. No key needed.</h3>
+      <p>Drop any file. It is sealed to a throwaway key made just now, then opened again, all in this tab. Nothing is saved or sent.</p>
+      <label class="drop" id="vt-drop"><input type="file" id="vt-file"><span id="vt-name">Choose a file or drop it here</span></label>
+      <div class="nv-out" id="vt-out" aria-live="polite"></div>
+    </div>
+    <div class="card gate hide"><h3>Your key comes first.</h3><p>Files you keep are sealed to your own key, and to anyone else you pick. Create one in a few seconds, or unlock the one already on this device.</p><div class="row"><a class="btn" href="/keys" data-gate>Create or unlock your key</a></div></div>
+    <div class="app-area">
+    <div class="grid2">
+      <div class="card">
+        <h3>Seal a file</h3>
+        <label class="drop" id="vs-drop"><input type="file" id="vs-file"><span id="vs-name">Choose a file or drop it here</span></label>
+        <div class="f"><span>Who can open it</span><div id="vs-to" class="vto"></div></div>
+        <div class="row"><button class="btn" id="vs-go" type="button" disabled>Seal and save</button></div>
+        <p class="mono note" id="vs-st"></p>
+      </div>
+      <div class="card">
+        <h3>Open a sealed file</h3>
+        <label class="drop" id="vo-drop"><input type="file" id="vo-file" accept=".qqf"><span id="vo-name">Choose a .qqf file</span></label>
+        <div class="nv-out" id="vo-out" aria-live="polite"></div>
+        <div class="row"><button class="btn ghost hide" id="vo-save" type="button">Save the original</button></div>
+      </div>
+    </div>
+    <div class="card">
+      <h3>Sealed on this device</h3>
+      <ul class="list" id="vs-list"></ul>
+      <p class="fine">This list keeps names and fingerprints only, encrypted with your key; the sealed files are wherever you saved them. Lose your key and recovery code and nobody can open them, including us. Want a public timestamp too? Record the sealed file on the <a class="ul" href="/notary">Notary</a> page.</p>
+    </div>
+  </div>
   </div>
 </section>
 <section class="view" data-view="notary">
@@ -576,7 +611,8 @@
       <details><summary>What is the ZK holder pass?</summary><p>A pass link that proves its maker held at least 1,000,000 QUILL, without showing which wallet. You register once by sending 0 QUILL to a pass key made from your wallet signature; then your browser makes a zero-knowledge proof that your key is in the holder group. Anyone can check a pass against the chain.</p></details>
       <details><summary>What is a sealed tip?</summary><p>QUILL sent with a private note. The transfer is a normal token transfer you sign in your wallet; the note and the proof of the transfer are sealed so only your contact can read them, and opening the link checks the transfer on chain.</p></details>
       <details><summary>What does the Notary do?</summary><p>It proves a file existed at a point in time. The file is hashed in your browser with SHA-256 and only that 32-byte hash is written to Robinhood Chain, in a zero-value transaction to your own address. The file never leaves your device. Anyone can check it later with the file and the transaction hash.</p></details>
-      <details><summary>What do QUILL holders get?</summary><p>Hold 1,000,000 QUILL and link your wallet on the Vault page. You get unlimited rooms and capsules (free keys hold 5 of each), the larger Qwen3 1.7B model on GPUs with 16-bit float support, and a Holder badge. Linking is a signed message, not a transaction: nothing moves and nothing is approved.</p></details>
+      <details><summary>What is the Quantum Vault?</summary><p>A place to seal any file, up to 200 MB, so only the Quantaquill keys you pick can open it. The file key is wrapped with ML-KEM-768 + X25519 and the file is encrypted with AES-256-GCM in 1 MB chunks; the whole sealed file is signed with ML-DSA-65. It all happens in your browser and the sealed .qqf file is saved to your device. We never receive it.</p></details>
+      <details><summary>What do QUILL holders get?</summary><p>Hold 1,000,000 QUILL and link your wallet on the Keys page. You get unlimited rooms and capsules (free keys hold 5 of each), the larger Qwen3 1.7B model on GPUs with 16-bit float support, and a Holder badge. Linking is a signed message, not a transaction: nothing moves and nothing is approved.</p></details>
       <details><summary>Does the AI send my notes anywhere?</summary><p>No. The model runs inside your browser on your own hardware. The only network traffic is the one-time download of public model files. You can watch it in the footer meter.</p></details>
       <details><summary>Where are my notes and messages stored?</summary><p>Notes live encrypted in your browser’s storage on this device. Messages and capsules live inside the links you send. There is no Quantaquill server holding any of it.</p></details>
       <details><summary>What happens if I lose my recovery code?</summary><p>If this browser’s data is cleared and you have no recovery code, your key and notes are gone for good. Write the code on paper and keep it somewhere safe. Never screenshot it or paste it into a chat.</p></details>
@@ -637,7 +673,7 @@
 
 <footer class="foot wrap">
   <div class="fcol"><span class="brand small">Quantaquill</span><p>Private AI. Quantum-safe. Runs in your browser with no accounts and no servers holding your data.</p><div class="mono net" id="net">Page lock on · your data sent: 0 B</div></div>
-  <div class="fcol"><h5>Use it</h5><a href="/ai">Private AI</a><a href="/notebook">Journal</a><a href="/rooms">Whisper</a><a href="/capsule">Capsule</a><a href="/notary">Notary</a><a href="/quantum">Post-quantum</a><a href="/keys">Vault</a><a href="/holders">Holder perks</a></div>
+  <div class="fcol"><h5>Use it</h5><a href="/ai">Private AI</a><a href="/notebook">Journal</a><a href="/rooms">Whisper</a><a href="/capsule">Capsule</a><a href="/notary">Notary</a><a href="/quantum">Post-quantum</a><a href="/vault">Quantum Vault</a><a href="/keys">Keys</a><a href="/holders">Holder perks</a></div>
   <div class="fcol"><h5>Check it</h5><a href="/how">Lab</a><a href="/security">Proof</a><a href="/faq">Ask</a><a href="/bench">Speed</a></div>
   <div class="fcol"><h5>Follow</h5><a href="https://ponsfamily.com/launchpad/0x311b566423288605b008b82f6c307bb3e57d7537" target="_blank" rel="noopener">QUILL on Pons</a><a href="https://x.com/quantaquill_app" target="_blank" rel="me noopener">X @quantaquill_app</a><a href="https://github.com/quantaquill-app/quantaquill" target="_blank" rel="me noopener">GitHub</a></div>
   <div class="fcol"><h5>Inside</h5><span class="mono">ML-KEM-768 + X25519</span><span class="mono">ML-DSA-65</span><span class="mono">AES-256-GCM · SHA3-256</span><span class="mono">On-device Qwen2.5</span></div>

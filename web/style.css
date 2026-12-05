@@ -503,3 +503,15 @@ b.warn{color:#c98a1b}
 #qx-card .row,#qc-card .row{align-items:center}
 #qc-card .note{font-size:12px;color:var(--mute)}
 [data-view=quantum] .grid2+.grid2{margin-top:24px}
+
+/* quantum vault */
+.vto{display:flex;flex-wrap:wrap;gap:8px 16px;margin:12px 0}
+.vto label{display:inline-flex;align-items:center;gap:6px;font-size:14px;cursor:pointer}
+.vto .mono{font-size:12px;color:var(--mute)}
+.vline{margin:0 0 10px;font-size:14px;overflow-wrap:anywhere}
+.vline.good b{color:var(--ok)}.vline.bad b{color:var(--red)}
+.vline .mono{font-size:12px;color:var(--mute)}
+.vto span,.vto label{text-transform:none;letter-spacing:0}
+.vto .mono{white-space:nowrap;margin-left:2px}
+.vto .fine{display:block;width:100%;font:13px/1.5 inherit;font-family:inherit;color:var(--mute)}
+#vs-st{font-size:13px;line-height:1.5}

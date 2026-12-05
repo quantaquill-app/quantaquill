@@ -7,6 +7,7 @@ import * as N from './notary.js';
 import * as TP from './tips.js';
 import * as PS from './pass.js';
 import * as QT from './quantum.js';
+import * as F from './files.js';
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
@@ -57,11 +58,11 @@ function holdBadge() { $('#who').classList.toggle('holder', holder()); $('#who')
 // Free limits apply only to new rooms and capsules; nothing already made is touched.
 function overLimit(kind) {
   if (holder() || data[kind].length < Q.FREE[kind]) return false;
-  toast(`Free keys hold ${Q.FREE[kind]} ${kind}. Hold 1,000,000 QUILL for unlimited. See Vault.`); return true;
+  toast(`Free keys hold ${Q.FREE[kind]} ${kind}. Hold 1,000,000 QUILL for unlimited. See Keys.`); return true;
 }
 
 // ---------------- routing ----------------
-const LOCKED_VIEWS = ['notebook', 'rooms', 'capsule'];
+const LOCKED_VIEWS = ['notebook', 'rooms', 'capsule', 'vault'];
 let decView = () => {};
 const nav = (path) => { if (location.pathname + location.hash !== path) history.pushState(null, '', path); route(); };
 function route() {
@@ -91,6 +92,7 @@ function show(v, after) {
   if (me && v === 'capsule') renderCapsules();
   if (v === 'notary') renderNotary();
   if (v === 'quantum') renderQuantum();
+  if (me && v === 'vault') renderVault();
   if (after) after();
   decView(view);
   if (v !== 'home' || !location.hash.includes('#how')) window.scrollTo(0, 0);
@@ -715,7 +717,7 @@ $('#zk-check').addEventListener('click', async () => {
 // ---------------- sealed tips ----------------
 function renderTips() {
   const sel = $('#tip-to'), prev = sel.value;
-  sel.innerHTML = data.contacts.length ? data.contacts.map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join('') : '<option value="">Add a contact in Vault first</option>';
+  sel.innerHTML = data.contacts.length ? data.contacts.map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join('') : '<option value="">Add a contact on the Keys page first</option>';
   if (prev && data.contacts.find((c) => c.id === prev)) sel.value = prev;
   const c = data.contacts.find((x) => x.id === sel.value); $('#tip-addr').value = (c && c.wallet) || '';
   const t = data.tips || [];
@@ -725,7 +727,7 @@ $('#tip-to').addEventListener('change', () => { const c = data.contacts.find((x)
 $('#tip-go').addEventListener('click', async () => {
   const b = $('#tip-go'), st = $('#tip-st');
   const c = data.contacts.find((x) => x.id === $('#tip-to').value);
-  if (!c) return toast('Add the person as a contact in Vault first, so the note can be sealed to them.');
+  if (!c) return toast('Add the person as a contact on the Keys page first, so the note can be sealed to them.');
   b.disabled = true;
   try {
     const amount = TP.toWei($('#tip-amt').value), to = $('#tip-addr').value.trim();
@@ -804,6 +806,85 @@ $('#nv-go').addEventListener('click', async () => {
       : `<b>No match.</b> ${esc(v.why)}${v.onchain ? `<br><span class="mono">file ${esc(nvHash)}<br>chain ${esc(v.onchain)}</span>` : ''}`;
   } catch (e) { out.classList.add('bad'); out.textContent = e.message; }
 });
+// ---------------- quantum vault: sealed files ----------------
+function saveBytes(bytes, name, type) {
+  const url = URL.createObjectURL(new Blob([bytes], { type: type || 'application/octet-stream' }));
+  const a = document.createElement('a'); a.href = url; a.download = name; document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
+}
+const readFile = (f) => f.arrayBuffer().then((b) => new Uint8Array(b));
+const tick = () => new Promise((r) => setTimeout(r, 30));
+const okLi = (ok, label, detail) => `<p class="vline ${ok === false ? 'bad' : ok ? 'good' : ''}"><b>${ok === false ? '✗' : ok ? '✓' : '·'} ${esc(label)}</b>${detail ? `<br><span class="mono">${esc(detail)}</span>` : ''}</p>`;
+dropZone($('#vt-drop'), $('#vt-file')); dropZone($('#vs-drop'), $('#vs-file')); dropZone($('#vo-drop'), $('#vo-file'));
+// Try it: a throwaway key, sealed and opened again in this tab.
+$('#vt-file').addEventListener('change', async (e) => {
+  const f = e.target.files[0]; if (!f) return; const out = $('#vt-out');
+  $('#vt-name').textContent = `${f.name} · ${kb(f.size)}`;
+  if (f.size > F.MAX) { out.innerHTML = okLi(false, 'Files up to 200 MB for now.'); return; }
+  out.innerHTML = okLi(null, 'Making a throwaway key and sealing…'); await tick();
+  try {
+    const bytes = await readFile(f), k = C.identity(C.newSeed());
+    let t0 = performance.now(); const sealed = F.sealFile(k, [k], bytes, { name: f.name, type: f.type }); const ts = performance.now() - t0;
+    t0 = performance.now(); const o = F.openFile(k, sealed); const to = performance.now() - t0;
+    const same = F.fileHash(o.data) === F.fileHash(bytes);
+    const tail = sealed.subarray(sealed.length - 3309 - 24, sealed.length - 3309 - 8);
+    out.innerHTML = okLi(true, `Sealed in ${ts.toFixed(0)} ms`, `${kb(bytes.length)} → ${kb(sealed.length)} · ciphertext …${F.hex(tail)}…`)
+      + okLi(true, 'Signed with ML-DSA-65', 'change any byte and it refuses to open')
+      + okLi(same, same ? `Opened again in ${to.toFixed(0)} ms. Identical.` : 'Opened, but it does not match', 'SHA-256 ' + F.fileHash(o.data).slice(0, 32) + '…')
+      + '<p class="fine">That key is gone now. To keep files, create your own key and seal them to it below.</p>';
+  } catch (err) { out.innerHTML = okLi(false, err.message); }
+});
+let vsFile = null;
+function renderVault() {
+  const to = $('#vs-to');
+  to.innerHTML = `<label><input type="checkbox" value="me" checked> Me <span class="mono">${esc(me.id.slice(0, 9))}</span></label>` + data.contacts.map((c) => `<label><input type="checkbox" value="${esc(c.id)}"> ${esc(c.name)} <span class="mono">${esc(c.id.slice(0, 9))}</span></label>`).join('')
+    + (data.contacts.length ? '' : '<span class="fine">To share a file, add the person’s key card on the <a class="ul" href="/keys">Keys</a> page.</span>');
+  const l = $('#vs-list'), rows = data.vault || [];
+  l.innerHTML = rows.length ? rows.slice().reverse().map((x) => `<li><span class="grow">${esc(x.name)}<br><span class="mono">${kb(x.size)} · for ${esc(x.to)} · ${esc(when(x.t))} · sealed SHA-256 ${esc(x.hash.slice(0, 12))}…</span></span></li>`).join('') : '<li class="mono">Nothing sealed yet.</li>';
+}
+$('#vs-file').addEventListener('change', (e) => {
+  vsFile = e.target.files[0] || null; $('#vs-st').textContent = '';
+  $('#vs-name').textContent = vsFile ? `${vsFile.name} · ${kb(vsFile.size)}` : 'Choose a file or drop it here';
+  $('#vs-go').disabled = !vsFile;
+  if (vsFile && vsFile.size > F.MAX) { $('#vs-st').textContent = 'Files up to 200 MB for now.'; $('#vs-go').disabled = true; }
+});
+$('#vs-go').addEventListener('click', async () => {
+  if (!me || !vsFile) return; const b = $('#vs-go'), st = $('#vs-st');
+  const ids = $$('#vs-to input:checked').map((i) => i.value);
+  if (!ids.length) return toast('Pick at least one key: yours or a contact’s.');
+  const people = data.contacts.filter((c) => ids.includes(c.id));
+  const rec = [...(ids.includes('me') ? [me] : []), ...people.map(recipient)];
+  b.disabled = true; st.textContent = 'Sealing on this device…'; await tick();
+  try {
+    const bytes = await readFile(vsFile);
+    const sealed = F.sealFile(me, rec, bytes, { name: vsFile.name, type: vsFile.type });
+    const name = F.safeName(vsFile.name) + F.EXT;
+    saveBytes(sealed, name, 'application/octet-stream');
+    (data.vault ||= []).push({ name: F.safeName(vsFile.name), size: bytes.length, to: [...(ids.includes('me') ? ['me'] : []), ...people.map((c) => c.name)].join(', '), t: Date.now(), hash: F.fileHash(sealed) });
+    await save(); renderVault();
+    st.textContent = `Saved ${name} (${kb(sealed.length)}). Keep it anywhere. Only the keys you picked can open it.`;
+  } catch (err) { st.textContent = err.message; }
+  b.disabled = false;
+});
+let voOpened = null;
+$('#vo-file').addEventListener('change', async (e) => {
+  const f = e.target.files[0]; if (!f) return; const out = $('#vo-out');
+  $('#vo-name').textContent = `${f.name} · ${kb(f.size)}`; $('#vo-save').classList.add('hide'); voOpened = null;
+  out.innerHTML = okLi(null, 'Checking the signature…'); await tick();
+  try {
+    const bytes = await readFile(f);
+    const info = F.inspectFile(bytes);
+    const sid = C.signerId(info.fromPk);
+    const by = me && sid === C.signerId(me.sigPk) ? 'you' : (contactBySig(info.fromPk)?.name || 'an unknown key · ' + sid);
+    if (!info.signed) { out.innerHTML = okLi(false, 'Signature check failed', 'this file was changed after it was sealed'); return; }
+    if (!me) { out.innerHTML = okLi(true, `Signed by ${by}`, `${info.meta.name} · ${kb(info.meta.size)}`) + okLi(null, 'Unlock your key to open it', ''); return; }
+    const o = F.openFile(me, bytes); voOpened = o;
+    out.innerHTML = okLi(true, `Signed by ${by}`, 'ML-DSA-65 signature checks out') + okLi(true, `Opened: ${o.meta.name}`, `${kb(o.meta.size)} · sealed ${when(o.meta.t)}`);
+    $('#vo-save').classList.remove('hide');
+  } catch (err) { out.innerHTML = okLi(false, err.message); }
+});
+$('#vo-save').addEventListener('click', () => { if (voOpened) saveBytes(voOpened.data, F.safeName(voOpened.meta.name), voOpened.meta.type); });
+
 function renderNotary() {
   const l = $('#nt-list');
   if (!me) { l.innerHTML = '<li class="mono">Optional: unlock your key to keep a private list of your records here, encrypted.</li>'; return; }
