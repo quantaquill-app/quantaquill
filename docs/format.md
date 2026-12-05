@@ -67,6 +67,25 @@ Opening:
 
 Because the header is both signed and used as associated data, changing the sender, the time, the recipient count or a capsule's open date breaks the envelope.
 
+## Signature file `QQS1` (Quantum Signer, 0.8+)
+
+```
+"QQS1" | header length (u32, big-endian) | header JSON | ML-DSA-65 signature (3309 B) | SLH-DSA-SHA2-128f signature (17088 B)
+```
+
+Header fields: `v` (1), `name`, `size` (bytes), `sha3` (hex SHA3-256 of the whole file), `card` (the signer's 3200-byte key card, base64url), `t` (ms since epoch).
+
+Both signatures sign the same digest: `SHA3-256("quantaquill.sign/v1\n" || header bytes)`. Because the file hash and the full key card are inside the signed header, swapping the file, the name or the key card breaks both signatures.
+
+Checking:
+
+1. Check the magic and that the length is exactly `8 + L + 3309 + 17088`.
+2. Parse the key card from the header; the fingerprint is computed from its first 3168 bytes as usual.
+3. Verify ML-DSA-65 with the card's signing key and SLH-DSA with the card's hash key. Report each result separately.
+4. With the original file: compare its size and SHA3-256 with the header.
+
+A signature is valid only when both signatures check out and the file matches. It proves which key signed; compare the fingerprint once to know whose key it is.
+
 ## Size
 
 ```

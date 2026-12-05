@@ -517,3 +517,5 @@ b.warn{color:#c98a1b}
 #vs-st{font-size:13px;line-height:1.5}
 .vhash{display:flex!important;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:0 0 16px;font-size:14px;cursor:pointer}
 .vhash input{width:auto;height:auto;margin:0;flex:none}
+
+.sdrop{margin-top:10px}

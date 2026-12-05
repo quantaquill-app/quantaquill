@@ -8,6 +8,7 @@ import * as TP from './tips.js';
 import * as PS from './pass.js';
 import * as QT from './quantum.js';
 import * as F from './files.js';
+import * as G from './sign.js';
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
@@ -93,6 +94,7 @@ function show(v, after) {
   if (v === 'notary') renderNotary();
   if (v === 'quantum') renderQuantum();
   if (me && v === 'vault') renderVault();
+  if (v === 'sign') renderSign();
   if (after) after();
   decView(view);
   if (v !== 'home' || !location.hash.includes('#how')) window.scrollTo(0, 0);
@@ -888,6 +890,55 @@ $('#vo-file').addEventListener('change', async (e) => {
   } catch (err) { out.innerHTML = okLi(false, err.message); }
 });
 $('#vo-save').addEventListener('click', () => { if (voOpened) saveBytes(voOpened.data, F.safeName(voOpened.meta.name), voOpened.meta.type); });
+
+// ---------------- quantum signer: detached signatures ----------------
+dropZone($('#sg-drop'), $('#sg-file')); dropZone($('#sc-fdrop'), $('#sc-file')); dropZone($('#sc-sdrop'), $('#sc-sig'));
+let sgFile = null, scFile = null, scSig = null;
+function renderSign() {
+  $('#sg-need').classList.toggle('hide', !!me);
+  $('#sg-go').disabled = !me || !sgFile || sgFile.size > G.MAX;
+}
+$('#sg-file').addEventListener('change', (e) => {
+  sgFile = e.target.files[0] || null; $('#sg-st').textContent = '';
+  $('#sg-name').textContent = sgFile ? `${sgFile.name} · ${kb(sgFile.size)}` : 'Choose a file or drop it here';
+  if (sgFile && sgFile.size > G.MAX) $('#sg-st').textContent = 'Files up to 200 MB for now.';
+  renderSign();
+});
+$('#sg-go').addEventListener('click', async () => {
+  if (!me || !sgFile) return; const b = $('#sg-go'), st = $('#sg-st');
+  b.disabled = true; st.textContent = 'Signing on this device…'; await tick();
+  try {
+    const bytes = await readFile(sgFile);
+    const t0 = performance.now(); const s = G.signFile(me, bytes, { name: sgFile.name }); const ms = performance.now() - t0;
+    const name = F.safeName(sgFile.name) + G.EXT;
+    saveBytes(s, name, 'application/octet-stream');
+    st.textContent = `Signed in ${ms.toFixed(0)} ms. Saved ${name} (${kb(s.length)}). Send it with the original file.`;
+  } catch (err) { st.textContent = err.message; }
+  b.disabled = false;
+});
+async function runCheck() {
+  const out = $('#sc-out');
+  if (!scSig) { out.innerHTML = scFile ? okLi(null, 'Now add its .qqs signature', '') : ''; return; }
+  out.innerHTML = okLi(null, 'Checking both signatures…'); await tick();
+  try {
+    const r = G.checkSignature(await readFile(scSig), scFile ? await readFile(scFile) : null);
+    const contacts = me ? data.contacts : [];
+    const c = contacts.find((x) => x.id === r.id);
+    const who = me && r.id === me.id ? 'you' : c ? c.name : null;
+    const cHash = c ? C.parseCard(c.card).hashPk : null;
+    const hashNote = cHash && C.hashId(cHash) !== r.hashId ? ' · NOT the hash key on ' + c.name + '’s card' : '';
+    const head = r.ok ? okLi(true, `Valid. Signed by ${who || 'key ' + r.id}`, `${r.meta.name} · signed ${when(r.meta.t)}`)
+      : (r.dsaOk && r.slhOk && r.fileOk === null) ? '' : okLi(false, 'Not valid', r.fileOk === false ? 'this is not the file that was signed, or it has changed' : 'the signature file was changed');
+    out.innerHTML = head
+      + okLi(r.dsaOk, r.dsaOk ? 'ML-DSA-65 signature checks out' : 'ML-DSA-65 signature check failed', 'lattice-based · FIPS 204')
+      + okLi(r.slhOk, r.slhOk ? 'SLH-DSA signature checks out' : 'SLH-DSA signature check failed', `hash-based · FIPS 205 · ${r.hashId}${hashNote}`)
+      + (r.fileOk === null ? okLi(null, 'Add the original file', `to check it is the same file: ${r.meta.name} · ${kb(r.meta.size)}`)
+        : okLi(r.fileOk, r.fileOk ? 'Same file, byte for byte' : 'Different file', `${r.meta.name} · ${kb(r.meta.size)} · SHA3-256 ${r.meta.sha3.slice(0, 16)}…`))
+      + okLi(who ? true : null, `Signer fingerprint ${r.id}`, who === 'you' ? 'your key' : who ? `matches ${who} in your contacts` : 'not in your contacts · compare it with the fingerprint they gave you');
+  } catch (err) { out.innerHTML = okLi(false, err.message); }
+}
+$('#sc-file').addEventListener('change', (e) => { scFile = e.target.files[0] || null; $('#sc-fname').textContent = scFile ? `${scFile.name} · ${kb(scFile.size)}` : '1 · The original file'; runCheck(); });
+$('#sc-sig').addEventListener('change', (e) => { scSig = e.target.files[0] || null; $('#sc-sname').textContent = scSig ? `${scSig.name} · ${kb(scSig.size)}` : '2 · Its .qqs signature'; runCheck(); });
 
 function renderNotary() {
   const l = $('#nt-list');

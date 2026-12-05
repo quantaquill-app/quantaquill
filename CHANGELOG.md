@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.0 — 2026-12-05
+
+- **Quantum Signer** (`/sign`). Sign any file without encrypting it. The file is hashed with SHA3-256 in the browser; a small header (name, size, hash, your key card, time) is signed twice, with ML-DSA-65 and SLH-DSA, over the same SHA3-256 digest. The result is a `.qqs` file of about 25 KB to send next to the original.
+- *Check a signature* needs no key and no account: drop the file and its `.qqs`. Each check is shown on its own: ML-DSA-65, SLH-DSA, same file byte for byte, and the signer's fingerprint (with the contact's name if you have their key card).
+- New FAQ entry: What is the Quantum Signer? Footer and sitemap link to `/sign`.
+- Tests: sign and check, one changed byte in the file, signatures without the file, tampered ML-DSA or SLH-DSA signature, swapped key card, damaged or cut-short files (29 tests in total).
+
 ## 0.7.0 — 2026-12-05
 
 - **SLH-DSA (FIPS 205)**, hash-based signatures. Every key now has an SLH-DSA-SHA2-128f key pair, derived from the same 32-byte seed (`kdf(seed, "slh-dsa-128f", 48)`), so nothing needs to be re-created or migrated.
