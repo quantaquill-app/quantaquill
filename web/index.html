@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <base href="/">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' https://huggingface.co https://*.hf.co https://rpc.mainnet.chain.robinhood.com; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' https://huggingface.co https://*.hf.co https://rpc.mainnet.chain.robinhood.com https://ethereum-rpc.publicnode.com https://base-rpc.publicnode.com https://arbitrum-one-rpc.publicnode.com https://optimism-rpc.publicnode.com https://mempool.space https://blockstream.info; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <title>Quantaquill · Private AI. Quantum-safe.</title>
 <meta name="description" content="Private AI that runs on your own device, with a notebook, private rooms and time capsules. Everything is sealed with post-quantum encryption (ML-KEM-768 + X25519, ML-DSA-65).">
@@ -36,17 +36,21 @@
     <a href="/ai" data-nav="ai" class="hot">Private AI</a>
     <a href="/notebook" data-nav="notebook">Journal</a>
     <a href="/rooms" data-nav="rooms">Whisper</a>
-    <a href="/capsule" data-nav="capsule">Capsule</a>
-    <a href="/notary" data-nav="notary">Notary</a>
     <a href="/quantum" data-nav="quantum">Quantum</a>
+    <a href="/check" data-nav="check">Safe Check</a>
     <a href="/vault" data-nav="vault">Vault</a>
     <a href="/sign" data-nav="sign">Sign</a>
-    <span class="sep" aria-hidden="true"></span>
-    <a href="/how" data-nav="how">Lab</a>
-    <a href="/security" data-nav="security">Proof</a>
-    <a href="/faq" data-nav="faq">Ask</a>
-    <a href="/bench" data-nav="bench">Speed</a>
     <a href="/holders" data-nav="holders">Holders</a>
+    <div class="more"><button class="more-btn" id="more-btn" type="button" aria-expanded="false" aria-controls="more-menu">More <span aria-hidden="true">▾</span></button>
+      <div class="more-menu hide" id="more-menu">
+        <a href="/capsule" data-nav="capsule">Capsule</a>
+        <a href="/notary" data-nav="notary">Notary</a>
+        <a href="/how" data-nav="how">Lab</a>
+        <a href="/security" data-nav="security">Proof</a>
+        <a href="/faq" data-nav="faq">Ask</a>
+        <a href="/bench" data-nav="bench">Speed</a>
+      </div>
+    </div>
   </nav>
   <span class="soc"><a href="https://x.com/quantaquill_app" target="_blank" rel="me noopener" aria-label="Quantaquill on X"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg></a><a href="https://github.com/quantaquill-app/quantaquill" target="_blank" rel="me noopener" aria-label="Quantaquill on GitHub"><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path fill="currentColor" d="M12 .5a12 12 0 00-3.8 23.4c.6.1.8-.3.8-.6v-2.2c-3.3.7-4-1.4-4-1.4-.6-1.4-1.4-1.8-1.4-1.8-1.1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1.1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.8-1.6-2.7-.3-5.5-1.3-5.5-5.9 0-1.3.5-2.4 1.2-3.2-.1-.3-.5-1.5.1-3.2 0 0 1-.3 3.3 1.2a11.5 11.5 0 016 0C17.3 4.7 18.3 5 18.3 5c.7 1.7.2 2.9.1 3.2.8.8 1.2 1.9 1.2 3.2 0 4.6-2.8 5.6-5.5 5.9.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A12 12 0 0012 .5z"/></svg></a></span>
   <button class="who" id="who" type="button">Locked</button>
@@ -394,7 +398,7 @@
         <label class="f"><span>Wallet address</span><input id="qx-addr" class="mono" placeholder="0x… (public address only)" spellcheck="false" autocomplete="off"></label>
         <div class="row"><button class="btn" id="qx-go" type="button">Check</button><button class="btn ghost" id="qx-mine" type="button">Use my wallet</button></div>
         <div class="nv-out" id="qx-out" aria-live="polite"></div>
-        <p class="fine">Checks Robinhood Chain only. If you used the same address on another chain, it may have revealed its key there. We never ask for a seed phrase or private key.</p>
+        <p class="fine">Checks Robinhood Chain only. To check Ethereum, Base, Arbitrum, Optimism and Bitcoin too, use the <a class="ul" href="/check">Quantum Safe Check</a>. We never ask for a seed phrase or private key.</p>
       </div>
       <div class="card" id="qc-card">
         <h3>2 · Claim a quantum-safe key</h3>
@@ -460,6 +464,34 @@
       <p class="fine">This list keeps names and fingerprints only, encrypted with your key; the sealed files are wherever you saved them. Lose your key and recovery code and nobody can open them, including us. Want a public timestamp too? Record the sealed file on the <a class="ul" href="/notary">Notary</a> page.</p>
     </div>
   </div>
+  </div>
+</section>
+<section class="view" data-view="check">
+  <div class="page wrap">
+    <header class="phead"><div class="eb">Quantum Safe Check</div><h2 class="pt">Is your wallet’s public key <em>already out there?</em></h2><p class="plede">Most addresses are a hash of a public key. The key itself stays hidden until the wallet signs something that lands on chain. Once it is public, a large enough quantum computer running Shor’s algorithm could one day work out the private key from it. That computer does not exist yet. Paste an address and see where it stands, from real chain data.</p><ul class="ppoints"><li><b>Paste an address</b><span>No wallet connect, no signature, no seed.</span></li><li><b>Five chains and Bitcoin</b><span>Ethereum, Base, Arbitrum, Optimism, Robinhood Chain.</span></li><li><b>Exposed or hidden</b><span>With the reason, and what to do about it.</span></li></ul></header>
+    <div class="card" id="qs-card">
+      <h3>Check addresses</h3>
+      <label class="f"><span>Up to 10 addresses, one per line. 0x… or Bitcoin (1…, 3…, bc1…)</span><textarea id="qs-in" class="mono" rows="4" placeholder="0x…&#10;bc1…" spellcheck="false" autocomplete="off"></textarea></label>
+      <div class="row wrapr"><button class="btn" id="qs-go" type="button">Check</button><button class="btn ghost" id="qs-ex" type="button">Try examples</button><button class="btn ghost hide" id="qs-copy" type="button">Copy result</button></div>
+      <div id="qs-out" aria-live="polite"></div>
+      <p class="fine">Public addresses only. We never ask for a seed phrase or private key, and the addresses go straight from your browser to public RPCs: publicnode.com, the Robinhood Chain RPC, mempool.space (blockstream.info as backup). Nothing is sent to us.</p>
+    </div>
+    <div class="grid2">
+      <div class="card">
+        <h3>Why it matters</h3>
+        <p><b>Sent a transaction?</b> Then the public key is in that signature, on a public chain, for good. A large quantum computer could one day use it to work out the private key.</p>
+        <p><b>Never sent anything?</b> The public key is still hidden behind a hash, which Shor’s algorithm does not break. That is far safer.</p>
+        <p>Most people in crypto don’t know which group their wallets are in. The check reads it from the chain: the account’s transaction count and code on each EVM chain, and spent outputs on Bitcoin.</p>
+      </div>
+      <div class="card">
+        <h3>How each result is read</h3>
+        <p><b>EVM.</b> Exposed if the account has sent a transaction (nonce above 0) or has an EIP-7702 delegation, which it signed. Code of any other kind means a smart contract: it has no private key, so check the wallets that own it.</p>
+        <p><b>Bitcoin.</b> Legacy (1…), SegWit (bc1q…) and script (3…) addresses are exposed once coins are spent from them, a spend still waiting in the mempool included. Taproot (bc1p…) puts the public key in the address itself, so it is exposed from the start.</p>
+      </div>
+    </div>
+    <div class="card">
+      <p class="fine">Honest limits: this check sees chain data only. Signing a message, a login or a permit with a wallet also reveals its public key, and other chains are not covered. Coins sent straight to a raw public key (P2PK, used in Bitcoin’s early years) are exposed whatever the address shows. Exposed does not mean in danger today: no quantum computer can do this yet. Nothing here makes a wallet quantum-safe; that needs the chain to support post-quantum accounts. Your encryption in Quantaquill is already post-quantum. See also <a class="ul" href="/quantum">Post-quantum tools</a>.</p>
+    </div>
   </div>
 </section>
 <section class="view" data-view="sign">
@@ -640,6 +672,7 @@
       <details><summary>What is a sealed tip?</summary><p>QUILL sent with a private note. The transfer is a normal token transfer you sign in your wallet; the note and the proof of the transfer are sealed so only your contact can read them, and opening the link checks the transfer on chain.</p></details>
       <details><summary>What does the Notary do?</summary><p>It proves a file existed at a point in time. The file is hashed in your browser with SHA-256 and only that 32-byte hash is written to Robinhood Chain, in a zero-value transaction to your own address. The file never leaves your device. Anyone can check it later with the file and the transaction hash.</p></details>
       <details><summary>What is the Quantum Signer?</summary><p>A way to sign any file without encrypting it. Quantaquill hashes the file with SHA3-256 and signs that, with your ML-DSA-65 key and your SLH-DSA key. You get a small .qqs file to send next to the original. Anyone can drop both on the <a class="ul" href="/sign">Sign</a> page to check them, with no key and no account. Change one byte of the file and the check fails.</p></details>
+      <details><summary>What is the Quantum Safe Check?</summary><p>A read-only check of whether a wallet’s public key is already on a public chain. Paste up to 10 addresses on the <a class="ul" href="/check">Safe Check</a> page. For 0x addresses it reads the transaction count and code on Ethereum, Base, Arbitrum, Optimism and Robinhood Chain; for Bitcoin it reads whether coins were ever spent from the address, and knows that Taproot addresses carry the key in the address itself. No wallet connect and nothing to sign.</p></details>
       <details><summary>What is SLH-DSA?</summary><p>A signature scheme standardised by NIST as FIPS 205. Its security rests only on hash functions (here SHA-256), not on lattices or curves, so it is a second, independent kind of quantum-safe signature next to ML-DSA-65. Quantaquill uses the SLH-DSA-SHA2-128f parameter set: signatures are 17,088 bytes and take well under a second to make. Your SLH-DSA key comes from the same 32-byte key as everything else, and its public half is now part of your key card.</p></details>
       <details><summary>What is the Quantum Vault?</summary><p>A place to seal any file, up to 200 MB, so only the Quantaquill keys you pick can open it. The file key is wrapped with ML-KEM-768 + X25519 and the file is encrypted with AES-256-GCM in 1 MB chunks; the whole sealed file is signed with ML-DSA-65, and by default also with the hash-based SLH-DSA. It all happens in your browser and the sealed .qqf file is saved to your device. We never receive it.</p></details>
       <details><summary>What do QUILL holders get?</summary><p>Hold 1,000,000 QUILL and link your wallet on the Keys page. You get unlimited rooms and capsules (free keys hold 5 of each), the larger Qwen3 1.7B model on GPUs with 16-bit float support, and a Holder badge. Linking is a signed message, not a transaction: nothing moves and nothing is approved.</p></details>
@@ -703,7 +736,7 @@
 
 <footer class="foot wrap">
   <div class="fcol"><span class="brand small">Quantaquill</span><p>Private AI. Quantum-safe. Runs in your browser with no accounts and no servers holding your data.</p><div class="mono net" id="net">Page lock on · your data sent: 0 B</div></div>
-  <div class="fcol"><h5>Use it</h5><a href="/ai">Private AI</a><a href="/notebook">Journal</a><a href="/rooms">Whisper</a><a href="/capsule">Capsule</a><a href="/notary">Notary</a><a href="/quantum">Post-quantum</a><a href="/vault">Quantum Vault</a><a href="/sign">Quantum Signer</a><a href="/keys">Keys</a><a href="/holders">Holder perks</a></div>
+  <div class="fcol"><h5>Use it</h5><a href="/ai">Private AI</a><a href="/notebook">Journal</a><a href="/rooms">Whisper</a><a href="/capsule">Capsule</a><a href="/notary">Notary</a><a href="/quantum">Post-quantum</a><a href="/check">Quantum Safe Check</a><a href="/vault">Quantum Vault</a><a href="/sign">Quantum Signer</a><a href="/keys">Keys</a><a href="/holders">Holder perks</a></div>
   <div class="fcol"><h5>Check it</h5><a href="/how">Lab</a><a href="/security">Proof</a><a href="/faq">Ask</a><a href="/bench">Speed</a></div>
   <div class="fcol"><h5>Follow</h5><a href="https://ponsfamily.com/launchpad/0x311b566423288605b008b82f6c307bb3e57d7537" target="_blank" rel="noopener">QUILL on Pons</a><a href="https://x.com/quantaquill_app" target="_blank" rel="me noopener">X @quantaquill_app</a><a href="https://github.com/quantaquill-app/quantaquill" target="_blank" rel="me noopener">GitHub</a></div>
   <div class="fcol"><h5>Inside</h5><span class="mono">ML-KEM-768 + X25519</span><span class="mono">ML-DSA-65</span><span class="mono">AES-256-GCM · SHA3-256</span><span class="mono">On-device Qwen2.5</span></div>

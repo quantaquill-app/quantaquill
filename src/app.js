@@ -9,6 +9,7 @@ import * as PS from './pass.js';
 import * as QT from './quantum.js';
 import * as F from './files.js';
 import * as G from './sign.js';
+import * as SC from './safecheck.js';
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
@@ -84,6 +85,7 @@ function route() {
 function show(v, after) {
   $$('.view').forEach((s) => s.classList.toggle('hide', s.dataset.view !== v));
   $$('[data-nav]').forEach((a) => a.classList.toggle('on', a.dataset.nav === v));
+  $('#more-btn').classList.toggle('on', !!$('#more-menu [data-nav].on'));
   if (v === 'keys') renderKeys();
   const view = document.querySelector(`[data-view="${v}"]`);
   const gate = view.querySelector('.gate'), area = view.querySelector('.app-area');
@@ -95,6 +97,7 @@ function show(v, after) {
   if (v === 'quantum') renderQuantum();
   if (me && v === 'vault') renderVault();
   if (v === 'sign') renderSign();
+  if (v === 'check') setTimeout(() => $('#qs-in').focus({ preventScroll: true }), 50);
   if (after) after();
   decView(view);
   if (v !== 'home' || !location.hash.includes('#how')) window.scrollTo(0, 0);
@@ -106,6 +109,18 @@ document.addEventListener('click', (e) => {
   if (!a || a.target || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button) return;
   e.preventDefault(); nav(a.getAttribute('href'));
 });
+// More menu: fixed position under its button, so it also works inside the scrolling nav on phones.
+{
+  const btn = $('#more-btn'), menu = $('#more-menu');
+  const close = () => { menu.classList.add('hide'); btn.setAttribute('aria-expanded', 'false'); };
+  const place = () => { const r = btn.getBoundingClientRect(); menu.style.top = r.bottom + 8 + 'px'; menu.style.left = Math.max(8, Math.min(r.left, innerWidth - menu.offsetWidth - 8)) + 'px'; };
+  btn.addEventListener('click', (e) => { e.stopPropagation(); if (!menu.classList.contains('hide')) return close(); menu.classList.remove('hide'); btn.setAttribute('aria-expanded', 'true'); place(); });
+  menu.addEventListener('click', (e) => { if (e.target.closest('a')) close(); });
+  document.addEventListener('click', (e) => { if (!e.target.closest('.more')) close(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
+  addEventListener('resize', close); addEventListener('scroll', close, { passive: true });
+  $('.links').addEventListener('scroll', close, { passive: true });
+}
 document.addEventListener('click', (e) => { const a = e.target.closest('a[href="#how"]'); if (a) { e.preventDefault(); $('#how').scrollIntoView({ behavior: 'smooth' }); } });
 
 // ---------------- hero: live sealing with a throwaway key ----------------
@@ -939,6 +954,43 @@ async function runCheck() {
 }
 $('#sc-file').addEventListener('change', (e) => { scFile = e.target.files[0] || null; $('#sc-fname').textContent = scFile ? `${scFile.name} · ${kb(scFile.size)}` : '1 · The original file'; runCheck(); });
 $('#sc-sig').addEventListener('change', (e) => { scSig = e.target.files[0] || null; $('#sc-sname').textContent = scSig ? `${scSig.name} · ${kb(scSig.size)}` : '2 · Its .qqs signature'; runCheck(); });
+
+// ---------- Quantum Safe Check (0.9) ----------
+let qsLast = [];
+const QS_LABEL = { exposed: 'Exposed', hidden: 'Hidden', 'hidden-partial': 'Hidden', contract: 'Contract', unknown: 'Not read' };
+function qsCard(r) {
+  if (r.error) return `<div class="qs-res"><div class="qs-top"><span class="qs-badge">Not checked</span><span class="qs-addr mono">${esc(r.input)}</span></div><p class="qs-adv bad">${esc(r.error)}</p></div>`;
+  const v = SC.verdict(r);
+  const rows = r.chain === 'evm'
+    ? r.chains.map((c) => `<li><b>${esc(c.name)}</b><i class="${esc(c.state || '')}">${esc(c.state || 'not read')}</i><span>${esc(c.why)}</span></li>`).join('')
+    : `<li><b>Bitcoin</b><i class="${esc(r.btc.state || '')}">${esc(r.btc.state || 'not read')}</i><span>${esc(SC.BTC_TYPE[r.btc.type])} · ${esc(r.btc.why)}${r.source ? ' · ' + esc(r.source) : ''}</span></li>`;
+  const note = v === 'hidden-partial' ? '<p class="qs-adv fine">Some chains could not be read just now. Check again to cover them.</p>' : '';
+  return `<div class="qs-res"><div class="qs-top"><span class="qs-badge ${esc(v.replace('-partial', ''))}">${QS_LABEL[v]}</span><span class="qs-addr mono">${esc(r.addr)}</span></div><ul class="qs-rows">${rows}</ul><p class="qs-adv">${esc(SC.advice(r))}</p>${note}</div>`;
+}
+async function qsRun() {
+  const out = $('#qs-out'), go = $('#qs-go'), cp = $('#qs-copy');
+  cp.classList.add('hide'); qsLast = [];
+  let list;
+  try { list = SC.parseList($('#qs-in').value); } catch (e) { out.innerHTML = okLi(false, e.message); return; }
+  if (!list.length) { out.innerHTML = okLi(false, 'Paste at least one address.'); return; }
+  go.disabled = true; out.innerHTML = okLi(null, `Reading ${list.length === 1 ? 'the chain' : list.length + ' addresses'}…`);
+  try {
+    const res = await Promise.all(list.map((p) => (p.error ? p : SC.check(p))));
+    out.innerHTML = res.map(qsCard).join('');
+    qsLast = res.filter((r) => !r.error);
+    cp.classList.toggle('hide', !qsLast.length);
+  } catch (e) { out.innerHTML = okLi(false, e.message || 'Something went wrong.'); }
+  go.disabled = false;
+}
+$('#qs-go').addEventListener('click', qsRun);
+$('#qs-in').addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) qsRun(); });
+$('#qs-ex').addEventListener('click', () => {
+  $('#qs-in').value = ['0x000000000000000000000000000000000000dEaD', 'bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh', 'bc1p0xlxvlhemja6c4dqv22uapctqupfhlxm9h8z3k2e72q4k9hcz7vqzk5jj0'].join('\n');
+  qsRun();
+});
+$('#qs-copy').addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText(SC.summary(qsLast)); toast('Result copied.'); } catch { toast('Could not copy. Select the text instead.'); }
+});
 
 function renderNotary() {
   const l = $('#nt-list');

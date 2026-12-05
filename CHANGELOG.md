@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.9.0 — 2026-12-05
+
+- **Quantum Safe Check** (`/check`). Paste up to 10 addresses and see whether each wallet's public key is already on a public chain, from real chain data. Read-only: no wallet connect, nothing to sign.
+  - 0x addresses are read on Ethereum, Base, Arbitrum, Optimism and Robinhood Chain (`eth_getTransactionCount` and `eth_getCode`, one batched call per chain). Exposed if the account has sent a transaction or has an EIP-7702 delegation (code `0xef0100…`), which it signed. Any other code is a smart contract with no key of its own.
+  - Bitcoin addresses are checked against their own checksum (Base58Check, bech32, bech32m), then read from mempool.space (blockstream.info as backup). Legacy, SegWit and script addresses are exposed once coins are spent from them, a mempool spend included. Taproot (`bc1p…`) carries the public key in the address itself.
+  - Each result shows the reason per chain and what to do. *Copy result* gives a plain-text summary. The page states its limits: signed messages, other chains and early P2PK coins are not covered.
+- The Quantum page's Robinhood Chain check links to the new page. New FAQ entry, footer and sitemap link.
+- **More menu.** Capsule, Notary, Lab, Proof, Ask and Speed move under *More* in the nav, so the main links and the key button fit on one row. All pages keep their URLs.
+- Content Security Policy allows the public RPCs above; the service worker cache is renewed (`shell-v5`).
+- Tests: address parsing and checksums for every type, EIP-7702 and contract detection, Bitcoin spend and Taproot rules, verdicts across chains with a fake network (35 tests in total).
+
 ## 0.8.0 — 2026-12-05
 
 - **Quantum Signer** (`/sign`). Sign any file without encrypting it. The file is hashed with SHA3-256 in the browser; a small header (name, size, hash, your key card, time) is signed twice, with ML-DSA-65 and SLH-DSA, over the same SHA3-256 digest. The result is a `.qqs` file of about 25 KB to send next to the original.
