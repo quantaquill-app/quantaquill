@@ -19,7 +19,7 @@ A notebook, sealed rooms and time capsules with an AI that runs on your own devi
 | Sealed tips | Send QUILL with a sealed note. The transfer is simulated, then signed in your wallet; the note and the transaction proof are sealed to your contact, and opening it checks the transfer on chain. | `src/tips.js`, `src/app.js` |
 | ZK holder pass | Prove you hold 1,000,000 QUILL without revealing your wallet (Groth16, Poseidon Merkle tree of registered holders rebuilt from chain data). | `src/pass.js`, `circuits/quillpass.circom`, `zk/` |
 | Post-quantum tools | Check whether a wallet's public key is revealed on chain; link a wallet to your ML-DSA-65 key with an on-chain claim (`QQC1` record). | `src/quantum.js` |
-| Quantum Vault | Seal any file (up to 200 MB) to your key and your contacts' keys. Saved as a `.qqf` file you keep anywhere; opening it checks the ML-DSA-65 signature first. Nothing is uploaded. | `src/files.js`, `src/app.js` |
+| Quantum Vault | Seal any file (up to 200 MB) to your key and your contacts' keys. Signed with ML-DSA-65 and, by default, the hash-based SLH-DSA (FIPS 205). Saved as a `.qqf` file you keep anywhere; opening it checks the ML-DSA-65 signature first. Nothing is uploaded. | `src/files.js`, `src/app.js` |
 | Notary | Hash a file in the browser and record only its SHA-256 on Robinhood Chain (a zero-value transaction to yourself, input `QQN1` + hash). Check any file later with the file and the transaction hash. | `src/notary.js`, `src/app.js` |
 | Holder perks | Link a wallet by signing a plain message (no transaction). The QUILL balance is read from Robinhood Chain; 1,000,000 QUILL unlocks unlimited rooms and capsules, the Qwen3 1.7B model on supported GPUs and a Holder badge. | `src/holder.js`, `src/app.js` |
 | Seal lab | Make keys, seal, attack with a wrong key, flip one bit, watch it fail. | `src/tools.js` |
@@ -67,6 +67,7 @@ Sealed files (`.qqf`, Quantum Vault):
        | one slot per recipient: X-Wing ciphertext (1120 B) + nonce (12 B) + wrapped file key (48 B)
        | 1 MiB chunks: nonce (12 B) + AES-256-GCM (AAD = header | chunk index | last flag)
        | ML-DSA-65 signature over SHA3-256 of everything above (3309 B)
+       | version 2 (0.7+): SLH-DSA-SHA2-128f signature over the same digest (17088 B)
 ```
 
 ## On-device AI

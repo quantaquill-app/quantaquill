@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.7.0 — 2026-12-05
+
+- **SLH-DSA (FIPS 205)**, hash-based signatures. Every key now has an SLH-DSA-SHA2-128f key pair, derived from the same 32-byte seed (`kdf(seed, "slh-dsa-128f", 48)`), so nothing needs to be re-created or migrated.
+- **Quantum Vault files are signed twice** by default: ML-DSA-65 and SLH-DSA over the same SHA3-256 digest (file version 2, +17,088 bytes). Opening a file checks both and refuses it if either fails. Version 1 files still open. The option can be turned off per file.
+- The open card shows the signer's hash key id (`H-…`) and whether it matches the key card you have for that contact.
+- **Key cards** now end with the 32-byte SLH-DSA public key (3200 bytes). Fingerprints are computed over the first 3168 bytes, so they do not change, and old cards are still accepted.
+- Keys page shows your hash key id. New FAQ entry: What is SLH-DSA?
+- Tests: SLH-DSA roundtrip, tampered or grafted SLH-DSA signatures refused, v1 compatibility, old and new key cards.
+
 ## 0.6.0 — 2026-12-05
 
 - **Quantum Vault** (`/vault`). Seal any file up to 200 MB in the browser, to your own key and to any contacts. A fresh AES-256-GCM key encrypts the file in 1 MiB chunks; that key is wrapped to each recipient with X-Wing (ML-KEM-768 + X25519). Each chunk's associated data binds the header, its index and a last-chunk flag, so chunks can't be reordered, dropped or cut off. The sender signs a SHA3-256 digest of the whole file with ML-DSA-65. The result is a `.qqf` file you keep anywhere; nothing is uploaded.

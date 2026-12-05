@@ -11,6 +11,7 @@ kdf(ikm, info) = HKDF-SHA3-256(ikm, salt = "qsafe/v1", info, 32 bytes)
 
 kem keys   = X-Wing.keygen( kdf(seed, "kem") )      public 1216 B
 sig keys   = ML-DSA-65.keygen( kdf(seed, "sig") )   public 1952 B
+hash keys  = SLH-DSA-SHA2-128f.keygen( kdf(seed, "slh-dsa-128f", 48 bytes) )   public 32 B (since 0.7)
 notes key  = kdf(seed, "notes")                     AES-256-GCM key for the Journal
 ```
 
@@ -19,9 +20,13 @@ The seed is deliberately not derived from a wallet signature: ECDSA is not quant
 ## Key card and fingerprint
 
 ```
-card        = kem public key (1216 B) || sig public key (1952 B)     3168 B, base64url
-fingerprint = upper( hex( SHA3-256(card) )[0..20] ), grouped by 4    e.g. 3F2A-91C0-...
+card        = kem public key (1216 B) || sig public key (1952 B) || SLH-DSA public key (32 B)
+                                                                   3200 B, base64url (3168 B before 0.7)
+fingerprint = upper( hex( SHA3-256(card[0..3168]) )[0..20] ), grouped by 4    e.g. 3F2A-91C0-...
+hash id     = "H-" + upper( hex( SHA3-256(SLH-DSA public key) )[0..16] ), grouped by 4
 ```
+
+The fingerprint covers only the first 3168 bytes, so it is the same for old and new cards. Old 3168-byte cards are still accepted; they simply carry no SLH-DSA key.
 
 ## Passphrase lock (on-device only)
 

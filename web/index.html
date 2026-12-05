@@ -132,7 +132,7 @@
   </section>
 
   <section class="facts wrap">
-    <div><b class="mono" id="f-card" data-count="3168">0</b><span>bytes in your public key card</span></div>
+    <div><b class="mono" id="f-card" data-count="3200">0</b><span>bytes in your public key card</span></div>
     <div><b class="mono">0</b><span>servers that store your notes or messages</span></div>
     <div><b class="mono">0 B</b><span>of your writing sent to any AI service</span></div>
     <div><b class="mono">FIPS 203 · 204</b><span>NIST post-quantum standards inside</span></div>
@@ -227,6 +227,7 @@
           <h3>Your key card</h3>
           <p>This is public. Give it to people so they can seal things to you. Check the fingerprint with them over a call.</p>
           <div class="fp mono" id="my-fp"></div>
+          <p class="fine">Hash key (SLH-DSA, FIPS 205): <span class="mono" id="my-hfp"></span></p>
           <div class="row"><button class="btn" id="card-copy" type="button">Copy key card</button><button class="ul" id="card-link" type="button">Copy as link</button></div>
         </div>
         <div class="card">
@@ -417,7 +418,7 @@
       </div>
       <div class="card">
         <h3>3 · Hash-signature vault</h3>
-        <p>Not to be confused with the <a class="ul" href="/vault">Quantum Vault</a> for files, which is live. This is a smart contract that releases QUILL only with a hash-based (Lamport) signature, which Shor’s algorithm does not break. It is being written and tested. It is not live, and we will not ask you to deposit anything until it is.</p>
+        <p>Not to be confused with the <a class="ul" href="/vault">Quantum Vault</a> for files, which is live. This is a smart contract that releases QUILL only with a hash-based (Lamport) signature, which Shor’s algorithm does not break. It is being written and tested. It is not live, and we will not ask you to deposit anything until it is.</p><p>Hash-based signatures themselves are live: since 0.7 every file sealed in the Quantum Vault can carry an SLH-DSA (FIPS 205) signature next to ML-DSA-65.</p>
       </div>
     </div>
     <div class="card">
@@ -427,7 +428,7 @@
 </section>
 <section class="view" data-view="vault">
   <div class="page wrap">
-    <header class="phead"><div class="eb">Quantum Vault</div><h2 class="pt">Seal any file. <em>Quantum-safe.</em></h2><p class="plede">Contracts, ID scans, photos, a seed-phrase backup. Seal any file in this browser so only the keys you choose can open it, today and after quantum computers arrive. Keep the sealed file anywhere: a USB stick, a cloud drive, an email to yourself. It is never uploaded to us.</p><ul class="ppoints"><li><b>ML-KEM-768 + X25519</b><span>The key wrap a quantum computer can’t break, plus today’s curve.</span></li><li><b>Signed ML-DSA-65</b><span>Change one byte anywhere and it refuses to open.</span></li><li><b>Never uploaded</b><span>Sealed and opened on this device. Up to 200 MB.</span></li></ul></header>
+    <header class="phead"><div class="eb">Quantum Vault</div><h2 class="pt">Seal any file. <em>Quantum-safe.</em></h2><p class="plede">Contracts, ID scans, photos, a seed-phrase backup. Seal any file in this browser so only the keys you choose can open it, today and after quantum computers arrive. Keep the sealed file anywhere: a USB stick, a cloud drive, an email to yourself. It is never uploaded to us.</p><ul class="ppoints"><li><b>ML-KEM-768 + X25519</b><span>The key wrap a quantum computer can’t break, plus today’s curve.</span></li><li><b>Signed twice</b><span>ML-DSA-65 and hash-based SLH-DSA. Change one byte and it refuses to open.</span></li><li><b>Never uploaded</b><span>Sealed and opened on this device. Up to 200 MB.</span></li></ul></header>
     <div class="card" id="vt-card">
       <h3>Try it in 10 seconds. No key needed.</h3>
       <p>Drop any file. It is sealed to a throwaway key made just now, then opened again, all in this tab. Nothing is saved or sent.</p>
@@ -441,6 +442,7 @@
         <h3>Seal a file</h3>
         <label class="drop" id="vs-drop"><input type="file" id="vs-file"><span id="vs-name">Choose a file or drop it here</span></label>
         <div class="f"><span>Who can open it</span><div id="vs-to" class="vto"></div></div>
+        <label class="vto vhash"><input type="checkbox" id="vs-hash" checked> Also sign with SLH-DSA <span class="mono">hash-based · FIPS 205 · +17 KB</span></label>
         <div class="row"><button class="btn" id="vs-go" type="button" disabled>Seal and save</button></div>
         <p class="mono note" id="vs-st"></p>
       </div>
@@ -611,7 +613,8 @@
       <details><summary>What is the ZK holder pass?</summary><p>A pass link that proves its maker held at least 1,000,000 QUILL, without showing which wallet. You register once by sending 0 QUILL to a pass key made from your wallet signature; then your browser makes a zero-knowledge proof that your key is in the holder group. Anyone can check a pass against the chain.</p></details>
       <details><summary>What is a sealed tip?</summary><p>QUILL sent with a private note. The transfer is a normal token transfer you sign in your wallet; the note and the proof of the transfer are sealed so only your contact can read them, and opening the link checks the transfer on chain.</p></details>
       <details><summary>What does the Notary do?</summary><p>It proves a file existed at a point in time. The file is hashed in your browser with SHA-256 and only that 32-byte hash is written to Robinhood Chain, in a zero-value transaction to your own address. The file never leaves your device. Anyone can check it later with the file and the transaction hash.</p></details>
-      <details><summary>What is the Quantum Vault?</summary><p>A place to seal any file, up to 200 MB, so only the Quantaquill keys you pick can open it. The file key is wrapped with ML-KEM-768 + X25519 and the file is encrypted with AES-256-GCM in 1 MB chunks; the whole sealed file is signed with ML-DSA-65. It all happens in your browser and the sealed .qqf file is saved to your device. We never receive it.</p></details>
+      <details><summary>What is SLH-DSA?</summary><p>A signature scheme standardised by NIST as FIPS 205. Its security rests only on hash functions (here SHA-256), not on lattices or curves, so it is a second, independent kind of quantum-safe signature next to ML-DSA-65. Quantaquill uses the SLH-DSA-SHA2-128f parameter set: signatures are 17,088 bytes and take well under a second to make. Your SLH-DSA key comes from the same 32-byte key as everything else, and its public half is now part of your key card.</p></details>
+      <details><summary>What is the Quantum Vault?</summary><p>A place to seal any file, up to 200 MB, so only the Quantaquill keys you pick can open it. The file key is wrapped with ML-KEM-768 + X25519 and the file is encrypted with AES-256-GCM in 1 MB chunks; the whole sealed file is signed with ML-DSA-65, and by default also with the hash-based SLH-DSA. It all happens in your browser and the sealed .qqf file is saved to your device. We never receive it.</p></details>
       <details><summary>What do QUILL holders get?</summary><p>Hold 1,000,000 QUILL and link your wallet on the Keys page. You get unlimited rooms and capsules (free keys hold 5 of each), the larger Qwen3 1.7B model on GPUs with 16-bit float support, and a Holder badge. Linking is a signed message, not a transaction: nothing moves and nothing is approved.</p></details>
       <details><summary>Does the AI send my notes anywhere?</summary><p>No. The model runs inside your browser on your own hardware. The only network traffic is the one-time download of public model files. You can watch it in the footer meter.</p></details>
       <details><summary>Where are my notes and messages stored?</summary><p>Notes live encrypted in your browser’s storage on this device. Messages and capsules live inside the links you send. There is no Quantaquill server holding any of it.</p></details>

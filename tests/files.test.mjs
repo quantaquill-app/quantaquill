@@ -39,3 +39,40 @@ test('names are cleaned', () => {
   assert.equal(F.safeName('../../etc/passwd'), 'passwd'); assert.equal(F.safeName('a\u0000b.txt'), 'ab.txt'); assert.equal(F.safeName(''), 'file');
 });
 test('not a sealed file', () => { assert.throws(() => F.inspectFile(new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8, 9])), /not a Quantaquill/); });
+
+// ---- 0.7: SLH-DSA (FIPS 205) second signature ----
+test('v2 hash-signed roundtrip', () => {
+  const bytes = rnd(F.CHUNK + 333);
+  const s = F.sealFile(alice, [alice, bob], bytes, { name: 'h.bin', hash: true });
+  const i = F.inspectFile(s);
+  assert.equal(i.meta.v, 2); assert.equal(i.signed, true); assert.equal(i.hashSigned, true);
+  assert.deepEqual(i.hashPk, alice.hashPk);
+  assert.deepEqual(F.openFile(bob, s).data, bytes);
+});
+test('v2: a flipped bit in the SLH-DSA signature is refused', () => {
+  const s = F.sealFile(alice, [alice], rnd(500), { hash: true });
+  s[s.length - 100] ^= 1;
+  assert.equal(F.inspectFile(s).hashSigned, false);
+  assert.throws(() => F.openFile(alice, s), /SLH-DSA/);
+});
+test('v2: swapping in another hash key is refused', () => {
+  const s = F.sealFile(alice, [alice], rnd(500), { hash: true });
+  const t = F.sealFile(bob, [alice], rnd(500), { hash: true });
+  // graft bob's SLH-DSA signature onto alice's file: digest differs, so it must fail
+  const u = new Uint8Array(s); u.set(t.subarray(t.length - 17088), u.length - 17088);
+  assert.equal(F.inspectFile(u).hashSigned, false);
+});
+test('v1 files still open, v1 size unchanged', () => {
+  const bytes = rnd(1000);
+  const s = F.sealFile(alice, [alice], bytes);
+  assert.equal(F.inspectFile(s).meta.v, 1); assert.equal(F.inspectFile(s).hashSigned, null);
+  assert.deepEqual(F.openFile(alice, s).data, bytes);
+  assert.equal(F.sealFile(alice, [alice], bytes, { hash: true }).length - s.length > 17088, true);
+});
+test('key card: new 3200-byte card and old 3168-byte card give the same fingerprint', () => {
+  assert.equal(alice.card.length, 3200);
+  const n = C.parseCard(C.b64u(alice.card)), o = C.parseCard(C.b64u(alice.card.subarray(0, 3168)));
+  assert.equal(n.id, alice.id); assert.equal(o.id, alice.id);
+  assert.deepEqual(n.hashPk, alice.hashPk); assert.equal(o.hashPk, null);
+  assert.match(C.hashId(alice.hashPk), /^H-[0-9A-F]{4}(-[0-9A-F]{4}){3}$/);
+});

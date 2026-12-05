@@ -1,8 +1,10 @@
 // All cryptography in one place. Nothing here touches the network.
 // Encryption: X-Wing (ML-KEM-768 + X25519 hybrid, FIPS 203) wraps a fresh AES-256-GCM key per message.
-// Signatures: ML-DSA-65 (FIPS 204). Hashing: SHA3-256. Passphrase stretching: scrypt.
+// Signatures: ML-DSA-65 (FIPS 204), plus SLH-DSA-SHA2-128f (FIPS 205, hash-based) where offered.
+// Hashing: SHA3-256. Passphrase stretching: scrypt.
 import { ml_kem768_x25519 as kem } from '@noble/post-quantum/hybrid.js';
 import { ml_dsa65 as dsa } from '@noble/post-quantum/ml-dsa.js';
+import { slh_dsa_sha2_128f as slh } from '@noble/post-quantum/slh-dsa.js';
 import { gcm } from '@noble/ciphers/aes.js';
 import { sha3_256 } from '@noble/hashes/sha3.js';
 import { hkdf } from '@noble/hashes/hkdf.js';
@@ -27,15 +29,22 @@ export function aeadOpen(key, box, aad = new Uint8Array()) { return gcm(key, box
 export function identity(seed) {
   const k = kem.keygen(kdf(seed, 'kem', 32));
   const s = dsa.keygen(kdf(seed, 'sig', 32));
-  const card = concat(k.publicKey, s.publicKey); // 1216 + 1952 bytes
-  return { seed, kemPk: k.publicKey, kemSk: k.secretKey, sigPk: s.publicKey, sigSk: s.secretKey, card, id: fingerprint(card), notesKey: kdf(seed, 'notes') };
+  const h = slh.keygen(kdf(seed, 'slh-dsa-128f', 48)); // hash-based signing key (FIPS 205)
+  // Key card: 1216 + 1952 bytes, then the 32-byte SLH-DSA public key. The fingerprint covers only the
+  // first 3168 bytes, so fingerprints made before 0.7 stay the same.
+  const card = concat(k.publicKey, s.publicKey, h.publicKey);
+  return { seed, kemPk: k.publicKey, kemSk: k.secretKey, sigPk: s.publicKey, sigSk: s.secretKey, hashPk: h.publicKey, hashSk: h.secretKey, card, id: fingerprint(card.subarray(0, CARD1)), notesKey: kdf(seed, 'notes') };
 }
+const CARD1 = 1216 + 1952;
+export const HASH_ALG = 'SLH-DSA-SHA2-128f';
+// Short id for an SLH-DSA public key, shown next to the main fingerprint.
+export const hashId = (pk) => 'H-' + hex(sha3_256(pk)).slice(0, 16).toUpperCase().match(/.{4}/g).join('-');
 export const newSeed = () => rand(32);
 export function fingerprint(card) { const h = hex(sha3_256(card)).slice(0, 20).toUpperCase(); return h.match(/.{4}/g).join('-'); }
 export function parseCard(str) {
   const b = unb64u(str.trim());
-  if (b.length !== 1216 + 1952) throw new Error('That is not a key card.');
-  return { kemPk: b.subarray(0, 1216), sigPk: b.subarray(1216), card: b, id: fingerprint(b) };
+  if (b.length !== CARD1 && b.length !== CARD1 + 32) throw new Error('That is not a key card.');
+  return { kemPk: b.subarray(0, 1216), sigPk: b.subarray(1216, CARD1), hashPk: b.length > CARD1 ? b.subarray(CARD1) : null, card: b, id: fingerprint(b.subarray(0, CARD1)) };
 }
 
 // ---- Lock the seed with a passphrase (stored on this device only) ----

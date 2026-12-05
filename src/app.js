@@ -164,7 +164,7 @@ async function renderKeys() {
   $('#k-ready').classList.toggle('hide', !me);
   renderHolder();
   if (!me) { if (location.pathname !== '/holders') setTimeout(() => (lock ? $('#u-pass') : $('#k-pass')).focus(), 50); return; }
-  $('#my-fp').textContent = me.id;
+  $('#my-fp').textContent = me.id; $('#my-hfp').textContent = C.hashId(me.hashPk);
   $('#c-list').innerHTML = data.contacts.length ? data.contacts.map((c) => `<li><span class="grow">${esc(c.name)}</span><span class="mono">${c.id}</span><button data-cdel="${c.id}" type="button">Remove</button></li>`).join('') : '<li class="mono">No contacts yet.</li>';
 }
 async function enter(seed) {
@@ -824,12 +824,12 @@ $('#vt-file').addEventListener('change', async (e) => {
   out.innerHTML = okLi(null, 'Making a throwaway key and sealing…'); await tick();
   try {
     const bytes = await readFile(f), k = C.identity(C.newSeed());
-    let t0 = performance.now(); const sealed = F.sealFile(k, [k], bytes, { name: f.name, type: f.type }); const ts = performance.now() - t0;
+    let t0 = performance.now(); const sealed = F.sealFile(k, [k], bytes, { name: f.name, type: f.type, hash: true }); const ts = performance.now() - t0;
     t0 = performance.now(); const o = F.openFile(k, sealed); const to = performance.now() - t0;
     const same = F.fileHash(o.data) === F.fileHash(bytes);
-    const tail = sealed.subarray(sealed.length - 3309 - 24, sealed.length - 3309 - 8);
+    const tail = sealed.subarray(sealed.length - 3309 - 17088 - 24, sealed.length - 3309 - 17088 - 8);
     out.innerHTML = okLi(true, `Sealed in ${ts.toFixed(0)} ms`, `${kb(bytes.length)} → ${kb(sealed.length)} · ciphertext …${F.hex(tail)}…`)
-      + okLi(true, 'Signed with ML-DSA-65', 'change any byte and it refuses to open')
+      + okLi(true, 'Signed twice: ML-DSA-65 and SLH-DSA', 'lattice-based and hash-based · change any byte and it refuses to open')
       + okLi(same, same ? `Opened again in ${to.toFixed(0)} ms. Identical.` : 'Opened, but it does not match', 'SHA-256 ' + F.fileHash(o.data).slice(0, 32) + '…')
       + '<p class="fine">That key is gone now. To keep files, create your own key and seal them to it below.</p>';
   } catch (err) { out.innerHTML = okLi(false, err.message); }
@@ -857,7 +857,7 @@ $('#vs-go').addEventListener('click', async () => {
   b.disabled = true; st.textContent = 'Sealing on this device…'; await tick();
   try {
     const bytes = await readFile(vsFile);
-    const sealed = F.sealFile(me, rec, bytes, { name: vsFile.name, type: vsFile.type });
+    const sealed = F.sealFile(me, rec, bytes, { name: vsFile.name, type: vsFile.type, hash: $('#vs-hash').checked });
     const name = F.safeName(vsFile.name) + F.EXT;
     saveBytes(sealed, name, 'application/octet-stream');
     (data.vault ||= []).push({ name: F.safeName(vsFile.name), size: bytes.length, to: [...(ids.includes('me') ? ['me'] : []), ...people.map((c) => c.name)].join(', '), t: Date.now(), hash: F.fileHash(sealed) });
@@ -877,9 +877,13 @@ $('#vo-file').addEventListener('change', async (e) => {
     const sid = C.signerId(info.fromPk);
     const by = me && sid === C.signerId(me.sigPk) ? 'you' : (contactBySig(info.fromPk)?.name || 'an unknown key · ' + sid);
     if (!info.signed) { out.innerHTML = okLi(false, 'Signature check failed', 'this file was changed after it was sealed'); return; }
-    if (!me) { out.innerHTML = okLi(true, `Signed by ${by}`, `${info.meta.name} · ${kb(info.meta.size)}`) + okLi(null, 'Unlock your key to open it', ''); return; }
+    if (info.hashSigned === false) { out.innerHTML = okLi(false, 'SLH-DSA signature check failed', 'this file was changed after it was sealed'); return; }
+    const c = contactBySig(info.fromPk), cHash = c ? C.parseCard(c.card).hashPk : null;
+    const mineH = me && info.hashPk && C.hashId(info.hashPk) === C.hashId(me.hashPk);
+    const hashLine = info.hashPk ? okLi(true, 'Hash signature checks out', `SLH-DSA (FIPS 205) · ${C.hashId(info.hashPk)}${mineH ? ' · your hash key' : cHash ? (C.hashId(cHash) === C.hashId(info.hashPk) ? ' · matches ' + c.name + '’s card' : ' · NOT the hash key on ' + c.name + '’s card') : ''}`) : okLi(null, 'No hash signature', 'sealed before 0.7 or without the SLH-DSA option');
+    if (!me) { out.innerHTML = okLi(true, `Signed by ${by}`, `${info.meta.name} · ${kb(info.meta.size)}`) + hashLine + okLi(null, 'Unlock your key to open it', ''); return; }
     const o = F.openFile(me, bytes); voOpened = o;
-    out.innerHTML = okLi(true, `Signed by ${by}`, 'ML-DSA-65 signature checks out') + okLi(true, `Opened: ${o.meta.name}`, `${kb(o.meta.size)} · sealed ${when(o.meta.t)}`);
+    out.innerHTML = okLi(true, `Signed by ${by}`, 'ML-DSA-65 signature checks out') + hashLine + okLi(true, `Opened: ${o.meta.name}`, `${kb(o.meta.size)} · sealed ${when(o.meta.t)}`);
     $('#vo-save').classList.remove('hide');
   } catch (err) { out.innerHTML = okLi(false, err.message); }
 });

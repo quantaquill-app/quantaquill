@@ -8,7 +8,8 @@ const alice = C.identity(C.newSeed()), bob = C.identity(C.newSeed()), eve = C.id
 test('keys have the documented sizes', () => {
   assert.equal(alice.kemPk.length, 1216); // X-Wing public key: ML-KEM-768 (1184) + X25519 (32)
   assert.equal(alice.sigPk.length, 1952); // ML-DSA-65 public key
-  assert.equal(alice.card.length, 3168);
+  assert.equal(alice.hashPk.length, 32); // SLH-DSA-SHA2-128f public key (since 0.7)
+  assert.equal(alice.card.length, 3200); // 1216 + 1952 + 32
 });
 
 test('the same seed always gives the same keys', () => {
