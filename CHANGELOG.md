@@ -8,7 +8,8 @@
   - Each result shows the reason per chain and what to do. *Copy result* gives a plain-text summary. The page states its limits: signed messages, other chains and early P2PK coins are not covered.
 - The Quantum page's Robinhood Chain check links to the new page. New FAQ entry, footer and sitemap link.
 - **More menu.** Capsule, Notary, Lab, Proof, Ask and Speed move under *More* in the nav, so the main links and the key button fit on one row. All pages keep their URLs.
-- Content Security Policy allows the public RPCs above; the service worker cache is renewed (`shell-v5`).
+- Content Security Policy allows the public RPCs above.
+- **Updates show up on the next load.** The service worker now fetches `app.js`, `worker.js` and `style.css` from the network first (cache only when offline), and the build adds a version tag to `app.js` and `style.css` in every page. Before, a new page could load with old cached code, so new buttons did nothing until the cache refreshed.
 - Tests: address parsing and checksums for every type, EIP-7702 and contract detection, Bitcoin spend and Taproot rules, verdicts across chains with a fake network (35 tests in total).
 
 ## 0.8.0 — 2026-12-05

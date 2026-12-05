@@ -9,15 +9,20 @@ await esbuild.build({ ...common, entryPoints: ['src/ai-worker.js'], outfile: out
 for (const f of fs.readdirSync('node_modules/onnxruntime-web/dist').filter((f) => /^ort-wasm-simd-threaded(\.jsep)?\.(wasm|mjs)$/.test(f))) fs.copyFileSync('node_modules/onnxruntime-web/dist/' + f, out + '/ort/' + f);
 const F = { 'newsreader-500': 'newsreader/files/newsreader-latin-500-normal', 'newsreader-500i': 'newsreader/files/newsreader-latin-500-italic', 'schibsted-400': 'schibsted-grotesk/files/schibsted-grotesk-latin-400-normal', 'schibsted-600': 'schibsted-grotesk/files/schibsted-grotesk-latin-600-normal', 'spline-400': 'spline-sans-mono/files/spline-sans-mono-latin-400-normal' };
 for (const [k, v] of Object.entries(F)) fs.copyFileSync(`node_modules/@fontsource/${v}.woff2`, `${out}/fonts/${k}.woff2`);
-for (const f of ['index.html', 'style.css', 'sw.js', 'og.png', 'robots.txt', 'sitemap.xml']) fs.copyFileSync('web/' + f, out + '/' + f);
+for (const f of ['style.css', 'sw.js', 'og.png', 'robots.txt', 'sitemap.xml']) fs.copyFileSync('web/' + f, out + '/' + f);
+// Version tags on app.js and style.css, so browsers never pair a new page with old code.
+import { createHash } from 'crypto';
+const tag = (f) => createHash('sha256').update(fs.readFileSync(out + '/' + f)).digest('hex').slice(0, 10);
+const html = fs.readFileSync('web/index.html', 'utf8').replace('href="style.css"', `href="style.css?v=${tag('style.css')}"`).replace('src="app.js"', `src="app.js?v=${tag('app.js')}"`);
+fs.writeFileSync(out + '/index.html', html);
 fs.writeFileSync(out + '/.nojekyll', '');
 // ZK holder pass: proof library, circuit and verification key (see circuits/ and zk/README.md)
 fs.mkdirSync(out + '/zk', { recursive: true });
 fs.copyFileSync('node_modules/snarkjs/build/snarkjs.min.js', out + '/zk/snarkjs.min.js');
 for (const f of ['quillpass.wasm', 'quillpass.zkey', 'quillpass.vkey.json']) fs.copyFileSync('zk/' + f, out + '/zk/' + f);
 // Clean URLs: every page path serves the same app (quantaquill.com/notebook, /ai, ...).
-for (const r of ['ai', 'notebook', 'rooms', 'capsule', 'keys', 'how', 'security', 'faq', 'bench', 'holders', 'notary', 'quantum', 'vault', 'sign', 'check']) fs.copyFileSync('web/index.html', out + '/' + r + '.html');
-fs.copyFileSync('web/index.html', out + '/404.html');
+for (const r of ['ai', 'notebook', 'rooms', 'capsule', 'keys', 'how', 'security', 'faq', 'bench', 'holders', 'notary', 'quantum', 'vault', 'sign', 'check']) fs.writeFileSync(out + '/' + r + '.html', html);
+fs.writeFileSync(out + '/404.html', html);
 // Build manifest: SHA-256 of every shipped file, so anyone can rebuild from source and compare.
 import crypto from 'crypto';
 const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
