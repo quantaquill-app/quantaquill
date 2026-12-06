@@ -27,13 +27,16 @@ const sig = (s) => hx(keccak_256(te.encode(s)));
 export const TOPIC = { key: '0x' + sig('Key(address,bytes)'), note: '0x' + sig('Note(address,bytes4,bytes32)'), message: '0x' + sig('Message(address,address,bytes)') };
 const SEL = { key: sig('publishKey(bytes)').slice(0, 8), note: sig('note(bytes4,bytes32)').slice(0, 8), send: sig('send(address,bytes)').slice(0, 8) };
 export const MAX_BOX = 16384;
+// send() boxes that are not sealed messages: a co-sign (0.16, "QQS1") or a receipt (0.17, "QQK1"). Both are signed
+// statements in the clear; see src/cosign.js and src/messages.js.
+export const boxKind = (b) => (b.length > 4 && b[0] === 0x51 && b[1] === 0x51 && b[3] === 0x31 ? (b[2] === 0x53 ? 'cosign' : b[2] === 0x4b ? 'receipt' : 'message') : 'message');
 
 export const isAddr = (s) => /^0x[0-9a-fA-F]{40}$/.test(String(s).trim());
 export const isHash = (s) => /^(0x)?[0-9a-fA-F]{64}$/.test(String(s).trim());
 export const short = (a) => a.slice(0, 6) + '…' + a.slice(-4);
 export const txLink = (h) => `${CHAIN.explorer}/tx/${h}`;
 const word = (h) => h.replace(/^0x/, '').toLowerCase().padStart(64, '0');
-const topicAddr = (a) => '0x' + word(a);
+export const topicAddr = (a) => '0x' + word(a);
 
 // ---------- calldata (pure) ----------
 function bytesTail(b) { const h = hx(b); return word(b.length.toString(16)) + h.padEnd(Math.ceil(h.length / 64) * 64, '0'); }
@@ -175,13 +178,13 @@ export async function logs(topics, f = fetch) {
   }
   return out.filter((l) => !l.removed).sort((x, y) => parseInt(x.blockNumber, 16) - parseInt(y.blockNumber, 16) || parseInt(x.logIndex, 16) - parseInt(y.logIndex, 16));
 }
-async function times(list, f) {
+export async function times(list, f) {
   const blocks = [...new Set(list.map((l) => l.blockNumber))], t = {};
   for (const b of blocks) { const k = await rpc('eth_getBlockByNumber', [b, false], f); t[b] = parseInt(k.timestamp, 16) * 1000; }
   return t;
 }
-const base = (l, t) => ({ block: parseInt(l.blockNumber, 16), time: t[l.blockNumber], tx: l.transactionHash });
-const addrOf = (topic) => '0x' + topic.slice(-40);
+export const base = (l, t) => ({ block: parseInt(l.blockNumber, 16), time: t[l.blockNumber], tx: l.transactionHash });
+export const addrOf = (topic) => '0x' + topic.slice(-40);
 export const kindName = (k) => (k === KIND.notary ? 'notary' : k === KIND.claim ? 'claim' : 'other');
 const parseNote = (l, t) => ({ ...base(l, t), type: 'note', by: addrOf(l.topics[1]), kind: l.topics[2].slice(2, 10), name: kindName(l.topics[2].slice(2, 10)), hash: l.topics[3].slice(2) });
 
@@ -204,8 +207,9 @@ export async function byAddress(addr, f = fetch) {
   const [notes, inbox, sent, key] = await Promise.all([
     logs([TOPIC.note, topicAddr(a)], f), logs([TOPIC.message, topicAddr(a)], f), logs([TOPIC.message, null, topicAddr(a)], f), keyOf(a, f),
   ]);
-  const t = await times(notes, f);
-  return { addr: a, key, notes: notes.map((l) => parseNote(l, t)).reverse(), received: inbox.length, sent: sent.length };
+  const t = await times(notes, f), kinds = (ls) => ls.map((l) => boxKind(logBytes(l.data)));
+  const ki = kinds(inbox), ko = kinds(sent), n = (a, k) => a.filter((x) => x === k).length;
+  return { addr: a, key, notes: notes.map((l) => parseNote(l, t)).reverse(), received: n(ki, 'message'), sent: n(ko, 'message'), cosigned: n(ko, 'cosign'), receiptsGiven: n(ko, 'receipt'), receiptsGot: n(ki, 'receipt') };
 }
 // A hash: every notary or claim record of it, by anyone.
 export async function byHash(hash, f = fetch) {
@@ -233,7 +237,10 @@ export async function byTx(hash, f = fetch) {
       else if (x?.type === 'revoke') records.push({ ...base(l, t), type: 'revoke', owner: o, of: hx(x.of), signed: x.signed });
       else records.push({ ...base(l, t), type: 'key', owner: o, valid: !!x, id: x?.id });
     }
-    else if (l.topics[0] === TOPIC.message) records.push({ ...base(l, t), type: 'message', to: addrOf(l.topics[1]), from: addrOf(l.topics[2]), size: logBytes(l.data).length });
+    else if (l.topics[0] === TOPIC.message) {
+      const box = logBytes(l.data), k = boxKind(box);
+      records.push({ ...base(l, t), type: k, to: addrOf(l.topics[1]), from: addrOf(l.topics[2]), size: box.length, box });
+    }
   }
   const input = (tx.input || '').toLowerCase();
   if (!records.length && tx.to && tx.to.toLowerCase() === from && input.length === 2 + 8 + 64 && (input.startsWith('0x' + KIND.notary) || input.startsWith('0x' + KIND.claim))) {

@@ -8,6 +8,8 @@
 // Public: who wrote to whom, when, and the size. Private: the words.
 import * as C from './crypto.js';
 import * as B from './book.js';
+import { sha3_256 } from '@noble/hashes/sha3.js';
+import { ml_dsa65 as dsa } from '@noble/post-quantum/ml-dsa.js';
 
 export const MAX_TEXT = 4000;
 
@@ -38,19 +40,29 @@ const same = (a, b) => a && b && a.length === b.length && a.every((x, i) => x ==
 // Read the messages to (or from) an address and open the ones sealed to your keys.
 // For each, checks the ML-DSA key that signed it against the sender's key history: their current key, an earlier
 // key used while it was in force, or a key used after it was revoked.
+// Receipts (0.17) are attached: on Sent, the receipts the recipient signed; on Inbox, the ones you already gave.
 export async function list(me, addr, { sent = false, f = fetch } = {}) {
-  const a = addr.toLowerCase(), pad = '0x' + a.slice(2).padStart(64, '0');
-  const ls = await B.logs(sent ? [B.TOPIC.message, null, pad] : [B.TOPIC.message, pad], f);
-  const keys = {}, out = [];
-  for (const l of ls.reverse()) {
-    const from = '0x' + l.topics[2].slice(-40), to = '0x' + l.topics[1].slice(-40);
-    const m = openMessage(me, B.logBytes(l.data));
-    const blk = await B.rpc('eth_getBlockByNumber', [l.blockNumber, false], f);
-    const row = { from, to, tx: l.transactionHash, block: parseInt(l.blockNumber, 16), time: parseInt(blk.timestamp, 16) * 1000 };
+  const a = addr.toLowerCase(), pad = B.topicAddr(a);
+  const [lin, lout] = await Promise.all([B.logs([B.TOPIC.message, pad], f), B.logs([B.TOPIC.message, null, pad], f)]);
+  const t = await B.times([...lin, ...lout], f), hist = {}, out = [];
+  const historyOf = async (x) => { if (!(x in hist)) hist[x] = await B.historyOf(x, f).catch(() => null); return hist[x]; };
+  const side = (ls) => ls.map((l) => ({ l, box: B.logBytes(l.data), from: B.addrOf(l.topics[2]), to: B.addrOf(l.topics[1]), ...B.base(l, t) }));
+  const primary = side(sent ? lout : lin), other = side(sent ? lin : lout);
+  for (const x of primary.reverse()) {
+    if (B.boxKind(x.box) !== 'message') continue;
+    const row = { from: x.from, to: x.to, tx: x.tx, block: x.block, time: x.time, boxHash: hx(sha3_256(x.box)) };
+    const m = openMessage(me, x.box);
     if (!m) { out.push({ ...row, open: false }); continue; }
-    if (!(from in keys)) keys[from] = await B.historyOf(from, f).catch(() => null);
-    const h = keys[from], st = B.signerStatus(h, m.signer, row.block);
-    out.push({ ...row, open: true, text: m.text, signerId: m.signerId, signer: st, hasKey: !!h?.current, keyMatch: st === 'current' || st === 'earlier' ? true : h?.current ? false : null, mine: myKeys(me).some((k) => same(m.signer, k.sigPk)) });
+    const h = await historyOf(x.from), st = B.signerStatus(h, m.signer, row.block);
+    out.push({ ...row, open: true, text: m.text, signerId: m.signerId, signer: st, hasKey: !!h?.current, keyMatch: st === 'current' || st === 'earlier' ? true : h?.current ? false : null, mine: myKeys(me).some((k) => same(m.signer, k.sigPk)), receipts: [] });
+  }
+  // receipts travel the other way: recipient -> sender
+  for (const x of other) {
+    if (B.boxKind(x.box) !== 'receipt') continue;
+    const r = readReceipt(x.box), m = r && out.find((o) => o.tx === r.tx && o.open);
+    if (!m) continue;
+    if (sent) { if (x.from !== m.to) continue; m.receipts.push({ ...(await checkReceipt(r, x.from, m.from, m.boxHash, x.block, historyOf)), time: x.time, tx: x.tx }); }
+    else if (x.to === m.from) m.receipts.push({ status: r.status, given: true, time: x.time, tx: x.tx });
   }
   return out;
 }
@@ -90,4 +102,59 @@ export async function prepareRevoke(keys, opts = {}) {
   if (cur.revoked) throw new Error('That key is already revoked.');
   const signer = (keys || []).find((k) => k && k.id === cur.id) || null;
   return { ...(await B.prepare(B.callKey(B.revokePayload(cur.card, from, signer)), { ...opts, from })), owner: from, key: cur, signed: !!signer };
+}
+
+// ---------- Quantum Receipts (0.17) ----------
+// Proof it arrived. After opening a message, the recipient can send back a receipt: a QuillBook record from their
+// address to the sender, 0 ETH, in the clear:
+//   "QQK1" || message transaction (32) || SHA3-256 of the sealed message (32) || status (1) || ML-DSA-65 signature
+// status 1 = opened, 2 = agreed. The signature covers the chain, both addresses, the transaction and the exact
+// ciphertext, and is checked against the recipient's key history. Sending a receipt is a choice: it makes public
+// that you opened (or agreed to) that message, never what it said.
+export const RECEIPT = { 1: 'opened', 2: 'agreed' };
+const STATUS = { opened: 1, agreed: 2 };
+const te = new TextEncoder();
+const hx = (b) => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+const unhx = (s) => Uint8Array.from(s.replace(/^0x/, '').match(/../g), (h) => parseInt(h, 16));
+const cat = (...a) => { const o = new Uint8Array(a.reduce((n, x) => n + x.length, 0)); let i = 0; for (const x of a) { o.set(x, i); i += x.length; } return o; };
+const KTAG = te.encode('QQK1'), RLEN = 4 + 32 + 32 + 1 + 3309;
+const rMsg = (recipient, sender, tx, boxHash, st) => cat(te.encode(`quantaquill.receipt/v1\nchain:${B.CHAIN.id}\nrecipient:${recipient.toLowerCase()}\nsender:${sender.toLowerCase()}\n`), unhx(tx), unhx(boxHash), new Uint8Array([st]));
+export function receiptPayload(me, recipient, sender, tx, boxHash, status) {
+  const st = STATUS[status]; if (!st) throw new Error('A receipt says opened or agreed.');
+  return cat(KTAG, unhx(tx), unhx(boxHash), new Uint8Array([st]), dsa.sign(rMsg(recipient, sender, tx, boxHash, st), me.sigSk));
+}
+export function readReceipt(box) {
+  if (box.length !== RLEN || !KTAG.every((x, i) => box[i] === x) || !RECEIPT[box[68]]) return null;
+  return { tx: '0x' + hx(box.subarray(4, 36)), boxHash: hx(box.subarray(36, 68)), st: box[68], status: RECEIPT[box[68]], sig: box.slice(69) };
+}
+const vfy = (sig, m, pk) => { try { return dsa.verify(sig, m, pk); } catch { return false; } };
+// key: how the recipient's signing key stood ('current' | 'earlier' | 'revoked' | null). valid: the receipt names
+// this exact message and a key of theirs that was in force signed it.
+async function checkReceipt(r, recipient, sender, boxHash, block, historyOf) {
+  const h = await historyOf(recipient), m = rMsg(recipient, sender, r.tx, r.boxHash, r.st);
+  const k = h ? h.keys.slice().reverse().find((x) => vfy(r.sig, m, x.sigPk)) : null;
+  const key = k ? B.signerStatus(h, k.sigPk, block) : null;
+  return { status: r.status, key, keyId: k?.id || null, valid: r.boxHash === boxHash && (key === 'current' || key === 'earlier') };
+}
+// Receipts for one message record from Lookup (a byTx record of type 'message').
+export async function receiptsFor(rec, f = fetch) {
+  const ls = await B.logs([B.TOPIC.message, B.topicAddr(rec.from), B.topicAddr(rec.to)], f), t = await B.times(ls, f), hist = {}, out = [];
+  const historyOf = async (x) => { if (!(x in hist)) hist[x] = await B.historyOf(x, f).catch(() => null); return hist[x]; };
+  const boxHash = hx(sha3_256(rec.box));
+  for (const l of ls) {
+    const r = readReceipt(B.logBytes(l.data));
+    if (!r || r.tx !== rec.tx.toLowerCase()) continue;
+    out.push({ ...(await checkReceipt(r, rec.to, rec.from, boxHash, parseInt(l.blockNumber, 16), historyOf)), ...B.base(l, t) });
+  }
+  return out;
+}
+// Send a receipt for a message in your inbox (a row from list()). Prepared, simulated, then you sign.
+export async function prepareReceipt(me, row, status, opts = {}) {
+  if (!row?.open) throw new Error('Open the message first.');
+  const from = opts.from || (await B.account(opts.eth));
+  if (from !== row.to) throw new Error(`This message was sent to ${B.short(row.to)}. Switch your wallet to that address to sign a receipt.`);
+  const cur = await B.keyOf(from, opts.f);
+  if (!cur || cur.id !== me.id || cur.revoked) throw new Error('A receipt is signed with the key your address has published. Publish your current key first.');
+  if ((row.receipts || []).some((r) => r.given && r.status === status)) throw new Error(`You already sent an “${status}” receipt for this message.`);
+  return { ...(await B.prepare(B.callSend(row.from, receiptPayload(me, from, row.from, row.tx, row.boxHash, status)), { ...opts, from })), to: row.from, status };
 }

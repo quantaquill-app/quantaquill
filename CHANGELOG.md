@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.17.0 — 2026-12-07
+
+**Quantum Receipts.** Proof it arrived.
+
+- After opening a Quantum Message, the recipient can send a **receipt**: *opened* or *agreed*. One 0 ETH QuillBook record from their address to the sender, prepared, simulated and signed in their wallet: `"QQK1"` || message transaction || SHA3-256 of the sealed message || status || ML-DSA-65 signature (3,378 bytes). The signature covers the chain, both addresses, the transaction and the exact ciphertext.
+- **Sent** shows each receipt with the key that signed it, checked against the recipient's key history (0.15): their current key, or an earlier one still in force. A receipt from another address, for other contents, or signed by a revoked key is shown as not checking out.
+- **Received** has *Opened* and *Agreed* buttons and shows the receipts you already sent. Receipts are public: anyone can see that you opened or agreed to a message, never what it says. Nothing is sent unless you press the button and sign.
+- Quantum Lookup: a message transaction lists its receipts; a receipt transaction names its status and the message it is for. Address lookups count receipts given apart from messages.
+- **CLI 0.17.0**: `quill inbox` shows receipts; `quill lookup` names co-sign and receipt records.
+- New FAQ entry: What is a receipt?
+
+## 0.16.0 — 2026-12-07
+
+**Quantum Co-sign.** One file, many signers.
+
+- On the Signer page, **Co-sign on chain**: drop a file, its SHA-256 is made in the browser, and your wallet sends one 0 ETH QuillBook record: `"QQS1"` || SHA-256 || ML-DSA-65 signature over the chain, your address and the hash (3,345 bytes). It needs your published key, so anyone can check it.
+- Every co-sign of a file goes to the same **file address**, the last 20 bytes of keccak256("quantaquill.file/v1\n" || hash). It is nobody's wallet; it makes all co-signs of one file a single `eth_getLogs` query.
+- **Who signed, and when**: the co-signers list (Signer page, and Quantum Lookup by file or hash) shows each signer, the key that made the signature and how it stood at that block: *current key*, *earlier key, before they rotated*, *signed after that key was revoked*, or *matches no key this address published*. A signature copied from another address or made for another file does not count. One co-sign per address.
+- *Copy check link* opens Quantum Lookup on the file's hash.
+- **CLI**: `quill cosigners <file | hash>`; `quill lookup` of a hash mentions its co-signers.
+- New FAQ entry: How does Co-sign work?
+- Tests (0.16 and 0.17): three signers found by hash alone, published key required, copied and forged signatures, co-sign across a rotation and after a revocation, opened and agreed receipts end to end, receipts from the wrong address or for other contents, receipts kept out of the inbox (65 tests in total).
+
 ## 0.15.0 — 2026-12-07
 
 **Quantum Key Rotation.** Replace your key without losing trust, and revoke one you lost. No new contract: it uses QuillBook's `publishKey(bytes)` with two more record types, told apart by length and a 4-byte tag.

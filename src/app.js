@@ -13,6 +13,7 @@ import * as SC from './safecheck.js';
 import * as MV from './move.js';
 import * as B from './book.js';
 import * as MS from './messages.js';
+import * as CS from './cosign.js';
 import { BYTECODE as BOOK_CODE } from './quillbook.js';
 
 const $ = (s) => document.querySelector(s);
@@ -863,22 +864,31 @@ function keyBlock(k) {
   const rows = h.keys.slice().reverse().map((x) => `<li><span class="grow"><b class="mono">${esc(x.id)}</b> · ${esc(linkLabel[x.linked])}${x.revoked ? ` · <span class="bad">revoked ${esc(when(x.revoked.time))}${x.revoked.signed ? ' by the key' : ' by the wallet'}</span>` : ''}<br><span class="mono">${esc(when(x.time))} · block ${nf(x.block)}</span></span>${txA(x.tx)}</li>`).join('');
   return head + `<h4>Key history</h4><ul class="list">${rows}</ul><p class="fine">Signatures are checked against this history: a message signed with an earlier key counts if it was sent before that key was revoked.</p>`;
 }
+const csLabel = { current: '✓ signed with their current key', earlier: '✓ signed with an earlier key of theirs, before they rotated', revoked: '✗ signed after that key was revoked' };
+function cosignBlock(c) {
+  const rows = c.rows.map((x) => `<li><span class="grow"><b class="mono">${esc(B.short(x.by))}</b> · ${esc(x.status ? csLabel[x.status] : '✗ the signature matches no key this address published')}${x.again ? ' · signed again' : ''}${x.keyId ? ` · key <span class="mono">${esc(x.keyId)}</span>` : ''}<br><span class="mono">${esc(when(x.time))} · block ${nf(x.block)}</span></span>${txA(x.tx)}</li>`).join('');
+  return `${okLi(c.valid ? true : false, `Co-signed by ${c.valid} ${c.valid === 1 ? 'signer' : 'signers'}`, 'ML-DSA-65 · checked against each signer’s key history')}<ul class="list">${rows}</ul>`;
+}
 function lkRender(r) {
   if (r.type === 'address') {
     return `<div class="lk-res"><p class="mono note">${esc(r.addr)}</p>${keyBlock(r.key)}
       <h4>Records</h4>${r.notes.length ? `<ul class="list">${r.notes.map((n) => noteLi(n)).join('')}</ul>` : '<p class="fine">No notary or claim records from this address on QuillBook.</p>'}
-      <h4>Messages</h4><p>${nf(r.received)} received · ${nf(r.sent)} sent. The words are sealed; only who and when are public. ${r.key ? `<a class="ul" href="/messages#to=${esc(r.addr)}">Write to this address</a>` : ''}</p></div>`;
+      <h4>Messages</h4><p>${nf(r.received)} received · ${nf(r.sent)} sent${r.cosigned ? ` · ${nf(r.cosigned)} file${r.cosigned > 1 ? 's' : ''} co-signed` : ''}${r.receiptsGiven ? ` · ${nf(r.receiptsGiven)} receipt${r.receiptsGiven > 1 ? 's' : ''} given` : ''}. The words are sealed; only who and when are public. ${r.key ? `<a class="ul" href="/messages#to=${esc(r.addr)}">Write to this address</a>` : ''}</p></div>`;
   }
   if (r.type === 'hash') {
+    const cs = r.cosign && r.cosign.rows.length ? cosignBlock(r.cosign) : '';
+    if (!r.notes.length && cs) return `<div class="lk-res"><p class="mono note">${esc(r.hash)}</p>${cs}</div>`;
     return r.notes.length
-      ? `<div class="lk-res">${okLi(true, `Recorded ${r.notes.length === 1 ? 'once' : r.notes.length + ' times'}`, r.hash)}<ul class="list">${r.notes.map((n) => noteLi(n, true)).join('')}</ul></div>`
+      ? `<div class="lk-res">${okLi(true, `Recorded ${r.notes.length === 1 ? 'once' : r.notes.length + ' times'}`, r.hash)}<ul class="list">${r.notes.map((n) => noteLi(n, true)).join('')}</ul>${cs}</div>`
       : `<div class="lk-res">${okLi(null, 'No record of this hash on QuillBook', r.hash)}<p class="fine">Records made before 0.12 don’t show up by hash. If you have the transaction hash, paste that instead.</p></div>`;
   }
   const rows = r.records.map((x) => x.type === 'note' ? noteLi(x, true)
     : x.type === 'rotate' ? `<li><span class="grow"><b>Key rotation</b> · <span class="mono">${esc(B.short(x.owner))}</span> · old key signs over to a new one<br><span class="mono">${esc(when(x.time))} · block ${nf(x.block)}</span></span>${txA(x.tx)}</li>`
     : x.type === 'revoke' ? `<li><span class="grow"><b>Key revoked</b> · <span class="mono">${esc(B.short(x.owner))}</span> · ${x.signed ? 'signed by the key' : 'by the wallet only'}<br><span class="mono">${esc(when(x.time))} · block ${nf(x.block)}</span></span>${txA(x.tx)}</li>`
     : x.type === 'key' ? `<li><span class="grow"><b>Key</b> · ${x.valid ? 'fingerprint ' + esc(x.id) : 'proof does not check out'} · <span class="mono">${esc(B.short(x.owner))}</span><br><span class="mono">${esc(when(x.time))} · block ${nf(x.block)}</span></span>${txA(x.tx)}</li>`
-    : `<li><span class="grow"><b>Message</b> · <span class="mono">${esc(B.short(x.from))} → ${esc(B.short(x.to))}</span> · ${nf(x.size)} bytes, sealed<br><span class="mono">${esc(when(x.time))} · block ${nf(x.block)}</span></span>${txA(x.tx)}</li>`).join('');
+    : x.type === 'cosign' ? `<li><span class="grow"><b>Co-sign</b> · by <span class="mono">${esc(B.short(x.from))}</span>${x.hash ? ` · file <a class="ul mono" href="/lookup#q=${esc(x.hash)}">${esc(x.hash.slice(0, 16))}…</a>` : ''}<br><span class="mono">${esc(when(x.time))} · block ${nf(x.block)}</span></span>${txA(x.tx)}</li>`
+    : x.type === 'receipt' ? `<li><span class="grow"><b>Receipt</b>${x.r ? ' · ' + esc(x.r.status) : ''} · <span class="mono">${esc(B.short(x.from))} → ${esc(B.short(x.to))}</span>${x.r ? ` · for message <a class="ul mono" href="/lookup#q=${esc(x.r.tx)}">${esc(x.r.tx.slice(0, 12))}…</a>` : ''}<br><span class="mono">${esc(when(x.time))} · block ${nf(x.block)}</span></span>${txA(x.tx)}</li>`
+    : `<li><span class="grow"><b>Message</b> · <span class="mono">${esc(B.short(x.from))} → ${esc(B.short(x.to))}</span> · ${nf(x.size)} bytes, sealed<br><span class="mono">${esc(when(x.time))} · block ${nf(x.block)}</span>${(x.receipts || []).map((c) => `<br>${c.valid ? '✓' : '✗'} receipt: ${esc(c.status)} · ${c.valid ? 'signed by the recipient’s ' + esc(c.key) + ' key' : 'does not check out'} · ${esc(when(c.time))}`).join('')}</span>${txA(x.tx)}</li>`).join('');
   return `<div class="lk-res">${okLi(true, 'Quantaquill record', `sent by ${r.from} · block ${nf(r.block)}`)}<ul class="list">${rows}</ul></div>`;
 }
 async function lkRun(q) {
@@ -887,7 +897,14 @@ async function lkRun(q) {
   out.innerHTML = '<p class="mono note">Reading Robinhood Chain…</p>';
   try {
     if ((await bookCheck()) === false && !/^0x[0-9a-fA-F]{64}$/.test(q)) { out.innerHTML = okLi(null, 'QuillBook is not deployed yet', 'There are no QuillBook records to look up. Older records still check by transaction hash.'); return; }
-    out.innerHTML = lkRender(await B.lookup(q));
+    const r = await B.lookup(q);
+    if (r.type === 'hash') r.cosign = await CS.signers(r.hash).catch(() => null);
+    if (r.type === 'tx') for (const x of r.records) {
+      if (x.type === 'message') x.receipts = await MS.receiptsFor(x).catch(() => []);
+      if (x.type === 'cosign') x.hash = CS.readCosign(x.box)?.hash;
+      if (x.type === 'receipt') x.r = MS.readReceipt(x.box);
+    }
+    out.innerHTML = lkRender(r);
   } catch (e) { out.innerHTML = okLi(false, 'Could not look that up', e.message); }
 }
 $('#lk-go').addEventListener('click', () => lkRun($('#lk-in').value));
@@ -962,21 +979,42 @@ $('#ms-sign').addEventListener('click', async () => {
   } catch (e) { st.classList.add('bad'); st.textContent = e.message || 'Cancelled.'; }
   finally { b.disabled = false; }
 });
+// receipts (0.17): on Sent, what the recipient signed; on Inbox, buttons to send one
+function rcBlock(m, i) {
+  const rs = m.receipts || [];
+  if (msTab === 'out') return rs.length ? rs.map((r) => r.valid ? okLi(true, `Receipt: ${r.status}`, `signed by the recipient’s ${r.key} key · ${when(r.time)}`) : okLi(false, `A receipt that does not check out (${r.status})`, 'not signed by a key the recipient had in force for this exact message')).join('') : '<p class="fine">No receipt yet.</p>';
+  const given = rs.filter((r) => r.given).map((r) => r.status);
+  const btn = (s, label) => given.includes(s) ? `<span class="mono note">✓ ${label} sent</span>` : `<button class="btn small ghost" type="button" data-rc="${i}" data-st="${s}">${label}</button>`;
+  return `<div class="row wrapr rc-row"><span class="fine">Receipt:</span>${btn('opened', 'Opened')}${btn('agreed', 'Agreed')}</div><p class="mono note" id="rc-st-${i}"></p>`;
+}
 function msDraw() {
   const rows = msRows[msTab], el = $('#ms-list');
   $('#ms-tab-in').classList.toggle('on', msTab === 'in'); $('#ms-tab-out').classList.toggle('on', msTab === 'out');
   if (!rows) { el.innerHTML = ''; return; }
   if (!rows.length) { el.innerHTML = `<p class="fine">${msTab === 'in' ? 'No messages to this address yet.' : 'Nothing sent from this address yet.'}</p>`; return; }
-  el.innerHTML = rows.map((m) => {
+  el.innerHTML = rows.map((m, i) => {
     const head = `<span class="mono">${msTab === 'in' ? 'from ' + esc(B.short(m.from)) : 'to ' + esc(B.short(m.to))} · ${esc(when(m.time))}</span>`;
     if (!m.open) return `<div class="ms-msg locked">${head}<p>Not sealed to your key.</p></div>`;
     const sig = msTab === 'out' ? '' : m.signer === 'current' ? okLi(true, 'Signed with the sender’s current key')
       : m.signer === 'earlier' ? okLi(true, 'Signed with an earlier key of the sender', 'used before they rotated · signer ' + m.signerId)
       : m.signer === 'revoked' ? okLi(false, 'Signed with a key the sender has revoked', 'signer ' + m.signerId)
       : m.hasKey ? okLi(false, 'Signed with a key the sender never published', 'signer ' + m.signerId) : okLi(null, 'The sender has no published key', 'signer ' + m.signerId);
-    return `<div class="ms-msg">${head}<p class="ms-text">${esc(m.text)}</p>${sig}${txA(m.tx)}</div>`;
+    return `<div class="ms-msg">${head}<p class="ms-text">${esc(m.text)}</p>${sig}${rcBlock(m, i)}${txA(m.tx)}</div>`;
   }).join('');
 }
+$('#ms-list').addEventListener('click', async (e) => {
+  const b = e.target.closest('button[data-rc]'); if (!b || !me) return;
+  const i = +b.dataset.rc, s = b.dataset.st, m = msRows.in?.[i], st = $('#rc-st-' + i); if (!m) return;
+  if (!confirm(`Send a public receipt saying you ${s} this message? Anyone can see that you ${s} it, never what it says. It is signed with your key and costs a network fee only.`)) return;
+  b.disabled = true; st.className = 'mono note';
+  try {
+    const p = await MS.prepareReceipt(me, m, s);
+    const h = await sendStep(p, st, '');
+    st.innerHTML = `✓ Receipt sent: ${esc(s)}. ${txA(h)}`;
+    m.receipts.push({ status: s, given: true, time: Date.now(), tx: h }); msRows.out = null;
+    setTimeout(msDraw, 1500);
+  } catch (err) { st.textContent = err.message || 'Cancelled.'; b.disabled = false; }
+});
 $('#ms-tab-in').addEventListener('click', () => { msTab = 'in'; msDraw(); });
 $('#ms-tab-out').addEventListener('click', () => { msTab = 'out'; msDraw(); });
 $('#ms-load').addEventListener('click', async () => {
@@ -1061,6 +1099,36 @@ $('#rev-go').addEventListener('click', async () => {
     if (!confirm(`Revoke key ${p.key.id} on ${B.short(p.owner)}? Nobody will be able to seal new messages to it until a new key is published. ${how}`)) { st.textContent = 'Nothing was revoked.'; return; }
     const h = await sendStep(p, st, '');
     st.classList.add('ok'); st.innerHTML = `<b>Revoked.</b> Key ${esc(p.key.id)} on ${esc(B.short(p.owner))} is marked revoked${p.signed ? ', signed by the key itself' : ', by the wallet'}. ${txA(h)}`;
+  } catch (e) { st.classList.add('bad'); st.textContent = e.message || 'Cancelled.'; }
+  finally { b.disabled = false; }
+});
+
+// ---------------- Quantum Co-sign (0.16) ----------------
+let csHash = null;
+dropZone($('#cs-drop'), $('#cs-file'));
+async function csShow() {
+  const out = $('#cs-out'); if (!csHash) { out.innerHTML = ''; return; }
+  out.innerHTML = '<p class="mono note">Reading co-signers from Robinhood Chain…</p>';
+  try { const c = await CS.signers(csHash); out.innerHTML = c.rows.length ? cosignBlock(c) : okLi(null, 'No co-signers yet', 'Be the first: co-sign it, then send the file and the check link to the others.'); }
+  catch (e) { out.innerHTML = okLi(false, 'Could not read co-signers', e.message); }
+}
+$('#cs-file').addEventListener('change', async (e) => {
+  const f = e.target.files[0]; if (!f) return; csHash = null; $('#cs-go').disabled = true; $('#cs-link').classList.add('hide'); $('#cs-st').textContent = '';
+  $('#cs-name').textContent = `${f.name} · hashing on this device…`;
+  try { csHash = await N.hashFile(f); $('#cs-name').textContent = `${f.name} · ${kb(f.size)}`; $('#cs-hash').textContent = 'SHA-256 ' + csHash; $('#cs-go').disabled = false; $('#cs-link').classList.remove('hide'); csShow(); }
+  catch (err) { $('#cs-name').textContent = 'Choose a file or drop it here'; toast(err.message); }
+});
+$('#cs-link').addEventListener('click', () => copy(base() + 'lookup#q=' + csHash, 'Check link copied. Anyone with it sees the co-signers.'));
+$('#cs-go').addEventListener('click', async () => {
+  if (!me) return nav('/keys');
+  if (!csHash) return;
+  const b = $('#cs-go'), st = $('#cs-st'); b.disabled = true; st.className = 'nv-out'; st.textContent = 'Connecting your wallet…';
+  try {
+    st.textContent = 'Checking your published key and simulating…';
+    const p = await CS.prepareCosign(me, csHash);
+    const h = await sendStep(p, st, '');
+    st.classList.add('ok'); st.innerHTML = `<b>Co-signed.</b> ${esc(B.short(p.owner))} signed this file with key ${esc(me.id)}. ${txA(h)}`;
+    csShow();
   } catch (e) { st.classList.add('bad'); st.textContent = e.message || 'Cancelled.'; }
   finally { b.disabled = false; }
 });

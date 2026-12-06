@@ -11,8 +11,9 @@ import * as G from '../src/sign.js';
 import * as F from '../src/files.js';
 import * as B from '../src/book.js';
 import * as MS from '../src/messages.js';
+import * as CS from '../src/cosign.js';
 
-export const VERSION = '0.15.0';
+export const VERSION = '0.17.0';
 const KEYFILE = process.env.QUILL_KEY || path.join(os.homedir(), '.quantaquill', 'key.json');
 const out = (s = '') => process.stdout.write(s + '\n');
 const fail = (s) => { process.stderr.write('quill: ' + s + '\n'); process.exit(1); };
@@ -33,7 +34,8 @@ const HELP = `Quantaquill CLI ${VERSION}: quantum-safe tools from your terminal.
   quill hash <file>                SHA-256, as used by the Notary
   quill lookup <0x…|hash|tx|file>  Quantum Lookup on Robinhood Chain
   quill history <0x…>              key history: published, rotated, revoked
-  quill inbox <0x…> [--sent]       read your Quantum Messages
+  quill cosigners <file|hash>      who co-signed a file on QuillBook
+  quill inbox <0x…> [--sent]       read your Quantum Messages (and receipts)
   quill notary <file> <tx>         check a file against its notary record
 
   Key file: ${KEYFILE} (set QUILL_KEY to use another).
@@ -110,13 +112,13 @@ function printLookup(r) {
       : k.revoked ? `key      ${k.id} · REVOKED ${when(k.revoked.time)}${k.revoked.signed ? ' (signed by the key)' : ' (by the wallet only)'}`
       : `key      ${k.id} · hash key ${k.hashId} · ${when(k.time)}${n > 1 ? ` · ${linkWord[k.linked]}` : ''}`);
     if (n > 1) out(`history  ${n} keys · see: quill history ${r.addr}`);
-    out(`messages ${r.received} received · ${r.sent} sent`);
+    out(`messages ${r.received} received · ${r.sent} sent${r.cosigned ? ` · ${r.cosigned} co-signed` : ''}${r.receiptsGiven ? ` · ${r.receiptsGiven} receipts given` : ''}`);
     out(r.notes.length ? 'records\n' + r.notes.map(note).join('\n') : 'records  none on QuillBook');
   } else if (r.type === 'hash') {
     out(r.notes.length ? `${r.hash}\nrecorded ${r.notes.length}×\n` + r.notes.map(note).join('\n') : `${r.hash}\nno record of this hash on QuillBook (records before 0.12 show up by transaction hash only)`);
   } else {
     out(`transaction ${r.tx} · from ${r.from} · block ${r.block}`);
-    for (const x of r.records) out(x.type === 'note' ? note(x) : x.type === 'rotate' ? `  rotate  ${x.owner} · old key signs over to a new one` : x.type === 'revoke' ? `  revoke  ${x.owner} · ${x.signed ? 'signed by the key' : 'by the wallet only'}` : x.type === 'key' ? `  key     ${x.valid ? x.id : 'proof does not check out'} · ${x.owner}` : `  message ${x.from} → ${x.to} · ${x.size} bytes, sealed`);
+    for (const x of r.records) out(x.type === 'note' ? note(x) : x.type === 'cosign' ? `  cosign  ${x.from} · file ${CS.readCosign(x.box)?.hash || '?'}` : x.type === 'receipt' ? `  receipt ${x.from} → ${x.to} · ${MS.readReceipt(x.box)?.status || '?'} · for ${MS.readReceipt(x.box)?.tx || '?'}` : x.type === 'rotate' ? `  rotate  ${x.owner} · old key signs over to a new one` : x.type === 'revoke' ? `  revoke  ${x.owner} · ${x.signed ? 'signed by the key' : 'by the wallet only'}` : x.type === 'key' ? `  key     ${x.valid ? x.id : 'proof does not check out'} · ${x.owner}` : `  message ${x.from} → ${x.to} · ${x.size} bytes, sealed`);
   }
 }
 
@@ -171,7 +173,10 @@ export async function main(argv) {
     case 'lookup': {
       const q = o._[0]; if (!q) fail('quill lookup <0x address | hash | transaction | file>');
       const query = fs.existsSync(q) && !B.isAddr(q) && !B.isHash(q) ? sha256(fs.readFileSync(q)) : q;
-      try { printLookup(await B.lookup(query)); } catch (e) { fail(e.message); } return;
+      try {
+        const r = await B.lookup(query); printLookup(r);
+        if (r.type === 'hash') { const c = await CS.signers(r.hash).catch(() => null); if (c && c.rows.length) out(`co-signed by ${c.valid} · see: quill cosigners ${r.hash}`); }
+      } catch (e) { fail(e.message); } return;
     }
     case 'history': {
       const a = o._[0]; if (!B.isAddr(a || '')) fail('quill history <0x address>');
@@ -186,6 +191,17 @@ export async function main(argv) {
       if (h.invalid) out(`(${h.invalid} record${h.invalid > 1 ? 's' : ''} that did not check out, ignored)`);
       return;
     }
+    case 'cosigners': {
+      const q = o._[0]; if (!q) fail('quill cosigners <file | SHA-256 hash>');
+      const h = B.isHash(q) && !fs.existsSync(q) ? q : sha256(read(q));
+      let c; try { c = await CS.signers(h); } catch (e) { fail(e.message); }
+      out(`file ${c.hash}`);
+      if (!c.rows.length) return out('no co-signers on QuillBook');
+      out(`co-signed by ${c.valid} signer${c.valid === 1 ? '' : 's'} (ML-DSA-65, checked against each key history)`);
+      const lab = { current: '✓ current key', earlier: '✓ earlier key, before a rotation', revoked: '✗ signed after the key was revoked' };
+      for (const r of c.rows) out(`  ${r.by} · ${r.status ? lab[r.status] : '✗ matches no key this address published'}${r.again ? ' · again' : ''}${r.keyId ? ' · ' + r.keyId : ''}\n    ${when(r.time)} · block ${r.block} · ${B.txLink(r.tx)}`);
+      return;
+    }
     case 'inbox': {
       const a = o._[0]; if (!B.isAddr(a || '')) fail('quill inbox <the 0x address that published your key> [--sent]');
       const me = await loadKey(), rows = await MS.list(me, a, { sent: !!o.sent });
@@ -194,6 +210,7 @@ export async function main(argv) {
         out(`── ${o.sent ? 'to ' + m.to : 'from ' + m.from} · ${when(m.time)}`);
         if (!m.open) { out('   not sealed to your key'); continue; }
         out(m.text.replace(/^/gm, '   '));
+        for (const r of m.receipts || []) out(r.given ? `   · you sent a receipt: ${r.status}` : r.valid ? `   ✓ receipt: ${r.status}, signed by the recipient’s ${r.key} key · ${when(r.time)}` : `   ✗ a receipt that does not check out (${r.status})`);
         if (!o.sent) out(m.signer === 'current' ? '   ✓ signed with the sender’s current key' : m.signer === 'earlier' ? '   ✓ signed with an earlier key of the sender, before they rotated'
           : m.signer === 'revoked' ? `   ✗ signed with a key the sender has revoked (${m.signerId})` : m.hasKey ? `   ✗ signed with a key the sender never published (${m.signerId})` : `   · the sender has no published key (${m.signerId})`);
       }
