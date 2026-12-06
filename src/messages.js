@@ -22,15 +22,22 @@ export function sealMessage(me, to, recipientKey, text) {
   if (box.length > B.MAX_BOX) throw new Error('The sealed message is too large. Make it shorter.');
   return box;
 }
-// pure: open one Message record with your key. Returns null if it was not sealed to you.
+// Your current key and, after a rotation (0.15), the keys before it. Old messages stay sealed to old keys.
+export const myKeys = (me) => [me, ...(me?.old || [])];
+// pure: open one Message record with your key, or an earlier one. Returns null if it was not sealed to you.
 export function openMessage(me, box) {
-  try { const o = C.open(me, C.b64u(box)); return { text: String(o.payload.text || ''), to: o.meta.to, t: o.meta.t, signer: o.fromPk, signerId: C.signerId(o.fromPk) }; }
-  catch { return null; }
+  const env = C.b64u(box);
+  for (const k of myKeys(me)) {
+    try { const o = C.open(k, env); return { text: String(o.payload.text || ''), to: o.meta.to, t: o.meta.t, signer: o.fromPk, signerId: C.signerId(o.fromPk), by: k === me ? 'current' : 'earlier' }; }
+    catch (e) { if (/altered/.test(e.message)) return null; }
+  }
+  return null;
 }
 const same = (a, b) => a && b && a.length === b.length && a.every((x, i) => x === b[i]);
 
-// Read the messages to (or from) an address and open the ones sealed to your key.
-// For each, checks that the ML-DSA key that signed it is the key the sender published.
+// Read the messages to (or from) an address and open the ones sealed to your keys.
+// For each, checks the ML-DSA key that signed it against the sender's key history: their current key, an earlier
+// key used while it was in force, or a key used after it was revoked.
 export async function list(me, addr, { sent = false, f = fetch } = {}) {
   const a = addr.toLowerCase(), pad = '0x' + a.slice(2).padStart(64, '0');
   const ls = await B.logs(sent ? [B.TOPIC.message, null, pad] : [B.TOPIC.message, pad], f);
@@ -41,9 +48,9 @@ export async function list(me, addr, { sent = false, f = fetch } = {}) {
     const blk = await B.rpc('eth_getBlockByNumber', [l.blockNumber, false], f);
     const row = { from, to, tx: l.transactionHash, block: parseInt(l.blockNumber, 16), time: parseInt(blk.timestamp, 16) * 1000 };
     if (!m) { out.push({ ...row, open: false }); continue; }
-    if (!(from in keys)) keys[from] = await B.keyOf(from, f).catch(() => null);
-    const k = keys[from];
-    out.push({ ...row, open: true, text: m.text, signerId: m.signerId, keyMatch: k ? same(k.sigPk, m.signer) : null, mine: same(m.signer, me.sigPk) });
+    if (!(from in keys)) keys[from] = await B.historyOf(from, f).catch(() => null);
+    const h = keys[from], st = B.signerStatus(h, m.signer, row.block);
+    out.push({ ...row, open: true, text: m.text, signerId: m.signerId, signer: st, hasKey: !!h?.current, keyMatch: st === 'current' || st === 'earlier' ? true : h?.current ? false : null, mine: myKeys(me).some((k) => same(m.signer, k.sigPk)) });
   }
   return out;
 }
@@ -54,6 +61,7 @@ export async function prepareMessage(me, to, text, opts = {}) {
   if (!B.isAddr(t)) throw new Error('Enter the full 0x address you are writing to.');
   const k = await B.keyOf(t, opts.f);
   if (!k) throw new Error('This address has not published a Quantaquill key yet, so nothing can be sealed to it. Ask them to publish their key on the Messages page.');
+  if (k.revoked) throw new Error('This address revoked its key, so nothing will be sealed to it. Ask them to publish a new one.');
   const box = sealMessage(me, t, k, text);
   const p = await B.prepare(B.callSend(t, box), opts);
   return { ...p, to: t, key: k, size: box.length };
@@ -61,4 +69,25 @@ export async function prepareMessage(me, to, text, opts = {}) {
 export async function prepareKey(me, opts = {}) {
   const from = opts.from || (await B.account(opts.eth));
   return { ...(await B.prepare(B.callKey(B.keyPayload(me, from)), { ...opts, from })), owner: from };
+}
+
+// ---------- Quantum Key Rotation (0.15) ----------
+// Rotate: two QuillBook records, both 0 ETH. First the OLD key signs the new key over (a "QQR1" record), then the
+// new key card is published. Each is prepared, simulated, and signed in your wallet.
+export async function prepareRotation(oldKey, newKey, opts = {}) {
+  const from = opts.from || (await B.account(opts.eth));
+  const cur = await B.keyOf(from, opts.f);
+  if (!cur || cur.id !== oldKey.id) throw new Error(cur ? `${B.short(from)} has a different key published (${cur.id}). A rotation has to start from the key that is published.` : `${B.short(from)} has no key published yet. Publish your key instead; there is nothing to rotate.`);
+  if (cur.revoked) throw new Error('That key was revoked, so it can no longer sign over to a new one. Publish the new key on its own.');
+  return { ...(await B.prepare(B.callKey(B.rotatePayload(oldKey, newKey.card, from)), { ...opts, from })), owner: from };
+}
+// Revoke the key an address has published. With the key in hand the revocation is signed by it; without it
+// (lost), it rests on the wallet alone, and says so.
+export async function prepareRevoke(keys, opts = {}) {
+  const from = opts.from || (await B.account(opts.eth));
+  const cur = await B.keyOf(from, opts.f);
+  if (!cur) throw new Error(`${B.short(from)} has no key published, so there is nothing to revoke.`);
+  if (cur.revoked) throw new Error('That key is already revoked.');
+  const signer = (keys || []).find((k) => k && k.id === cur.id) || null;
+  return { ...(await B.prepare(B.callKey(B.revokePayload(cur.card, from, signer)), { ...opts, from })), owner: from, key: cur, signed: !!signer };
 }

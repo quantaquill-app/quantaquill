@@ -43,10 +43,22 @@ async function save() {
   await S.set('data', C.b64u(lastBlob));
 }
 async function loadData() {
-  const blob = await S.get('data');
-  if (!blob) return;
-  lastBlob = C.unb64u(blob);
-  data = { notes: [], rooms: [], contacts: [], capsules: [], ...JSON.parse(C.fromUtf8(C.aeadOpen(me.notesKey, lastBlob, C.utf8('data')))) };
+  // 'data2' only exists if a key rotation stopped between its writes; it is already sealed to the new key
+  for (const slot of ['data', 'data2']) {
+    const blob = await S.get(slot);
+    if (!blob) continue;
+    try { lastBlob = C.unb64u(blob); data = { notes: [], rooms: [], contacts: [], capsules: [], ...JSON.parse(C.fromUtf8(C.aeadOpen(me.notesKey, lastBlob, C.utf8('data')))) }; } catch (e) { if (slot === 'data2') throw e; continue; }
+    if (slot === 'data2') { await S.set('data', blob); await S.del('data2'); }
+    return;
+  }
+}
+const unhex = (h) => Uint8Array.from(h.match(/../g), (x) => parseInt(x, 16));
+function loadOld() { me.old = (data.oldKeys || []).map((k) => C.identity(unhex(k.seed))); }
+// try your current key, then earlier ones (0.15), for things sealed before a rotation
+function withKeys(fn) {
+  let err;
+  for (const k of MS.myKeys(me)) { try { return fn(k); } catch (e) { err = e; if (!/not sealed to your key/.test(e.message)) throw e; } }
+  throw err;
 }
 const contactBySig = (pk) => { const id = C.signerId(pk); return data.contacts.find((c) => c.sid === id); };
 function addContact(name, cardStr) {
@@ -190,11 +202,13 @@ async function renderKeys() {
   renderHolder();
   if (!me) { if (location.pathname !== '/holders') setTimeout(() => (lock ? $('#u-pass') : $('#k-pass')).focus(), 50); return; }
   $('#my-fp').textContent = me.id; $('#my-hfp').textContent = C.hashId(me.hashPk);
+  renderRot();
   $('#c-list').innerHTML = data.contacts.length ? data.contacts.map((c) => `<li><span class="grow">${esc(c.name)}</span><span class="mono">${c.id}</span><button data-cdel="${c.id}" type="button">Remove</button></li>`).join('') : '<li class="mono">No contacts yet.</li>';
 }
 async function enter(seed) {
   me = C.identity(seed);
   await loadData();
+  loadOld();
   await S.set('card', C.b64u(me.card));
   $('#who').textContent = me.id.slice(0, 9); $('#who').classList.add('open'); holdBadge();
   if (data.holder && Date.now() - data.holder.at > 6 * 3600e3) Q.balance(data.holder.addr).then(async (b) => { data.holder.bal = b; data.holder.at = Date.now(); await save(); holdBadge(); resetAI(); }).catch(() => {});
@@ -527,7 +541,7 @@ async function renderEnvelope(str) {
   }
   if (!me) { pending = location.hash; el.innerHTML = head + `<div class="row"><a class="btn" href="/keys">Unlock to open</a></div>`; return; }
   let o;
-  try { o = C.open(me, str); } catch (err) { el.innerHTML = head + `<p class="body bad">${esc(err.message)}</p>`; return; }
+  try { o = withKeys((k) => C.open(k, str)); } catch (err) { el.innerHTML = head + `<p class="body bad">${esc(err.message)}</p>`; return; }
   if (e.meta.kind === 'room') { await receiveRoom(o); el.innerHTML = head + `<div class="body">${esc(o.payload.text)}</div><div class="row"><a class="btn" href="/rooms">Go to ${esc(o.payload.room.name)}</a></div>`; return; }
   if (e.meta.kind === 'note') {
     el.innerHTML = head + `<div class="body"><b>${esc(o.payload.title || 'Untitled')}</b>\n\n${esc(o.payload.body)}</div><div class="row"><button class="btn" id="env-save" type="button">Save to my notebook</button></div>`;
@@ -838,10 +852,16 @@ function renderLookup() { bookCheck(); setTimeout(() => $('#lk-in').focus({ prev
 const txA = (h) => `<a class="ul" href="${esc(B.txLink(h))}" target="_blank" rel="noopener">transaction</a>`;
 const kindLabel = (n) => ({ notary: 'Notary', claim: 'Claim' }[n.name] || 'Record ' + n.kind);
 const noteLi = (n, who) => `<li><span class="grow"><b>${kindLabel(n)}</b> · <span class="mono">${esc(n.hash.slice(0, 16))}…${esc(n.hash.slice(-6))}</span>${who ? ` · by <span class="mono">${esc(B.short(n.by))}</span>` : ''}${n.legacy ? ' · before 0.12' : ''}<br><span class="mono">${esc(when(n.time))} · block ${nf(n.block)}</span></span>${txA(n.tx)}</li>`;
+const linkLabel = { first: 'first key', linked: '✓ signed over by the key before it', wallet: 'published by the wallet only, not signed over', same: 'published again' };
 function keyBlock(k) {
-  return k
-    ? okLi(true, 'Published Quantaquill key', `fingerprint ${k.id} · hash key ${k.hashId} · ${when(k.time)} · block ${nf(k.block)}`) + `<p class="fine">Quantum Messages can be sealed to this key. ${txA(k.tx)}</p>`
-    : okLi(null, 'No Quantaquill key published', 'This address can’t receive Quantum Messages until it publishes one.');
+  if (!k) return okLi(null, 'No Quantaquill key published', 'This address can’t receive Quantum Messages until it publishes one.');
+  const h = k.history, rv = k.revoked;
+  const head = rv
+    ? okLi(false, 'Key revoked', `fingerprint ${k.id} · revoked ${when(rv.time)}${rv.signed ? ', signed by the key itself' : ', by the wallet only'}`) + '<p class="fine">Nothing can be sealed to this address until it publishes a new key.</p>'
+    : okLi(true, 'Published Quantaquill key', `fingerprint ${k.id} · hash key ${k.hashId} · ${when(k.time)} · block ${nf(k.block)}`) + `<p class="fine">Quantum Messages can be sealed to this key. ${txA(k.tx)}</p>`;
+  if (h.keys.length < 2 && !h.revocations) return head;
+  const rows = h.keys.slice().reverse().map((x) => `<li><span class="grow"><b class="mono">${esc(x.id)}</b> · ${esc(linkLabel[x.linked])}${x.revoked ? ` · <span class="bad">revoked ${esc(when(x.revoked.time))}${x.revoked.signed ? ' by the key' : ' by the wallet'}</span>` : ''}<br><span class="mono">${esc(when(x.time))} · block ${nf(x.block)}</span></span>${txA(x.tx)}</li>`).join('');
+  return head + `<h4>Key history</h4><ul class="list">${rows}</ul><p class="fine">Signatures are checked against this history: a message signed with an earlier key counts if it was sent before that key was revoked.</p>`;
 }
 function lkRender(r) {
   if (r.type === 'address') {
@@ -855,6 +875,8 @@ function lkRender(r) {
       : `<div class="lk-res">${okLi(null, 'No record of this hash on QuillBook', r.hash)}<p class="fine">Records made before 0.12 don’t show up by hash. If you have the transaction hash, paste that instead.</p></div>`;
   }
   const rows = r.records.map((x) => x.type === 'note' ? noteLi(x, true)
+    : x.type === 'rotate' ? `<li><span class="grow"><b>Key rotation</b> · <span class="mono">${esc(B.short(x.owner))}</span> · old key signs over to a new one<br><span class="mono">${esc(when(x.time))} · block ${nf(x.block)}</span></span>${txA(x.tx)}</li>`
+    : x.type === 'revoke' ? `<li><span class="grow"><b>Key revoked</b> · <span class="mono">${esc(B.short(x.owner))}</span> · ${x.signed ? 'signed by the key' : 'by the wallet only'}<br><span class="mono">${esc(when(x.time))} · block ${nf(x.block)}</span></span>${txA(x.tx)}</li>`
     : x.type === 'key' ? `<li><span class="grow"><b>Key</b> · ${x.valid ? 'fingerprint ' + esc(x.id) : 'proof does not check out'} · <span class="mono">${esc(B.short(x.owner))}</span><br><span class="mono">${esc(when(x.time))} · block ${nf(x.block)}</span></span>${txA(x.tx)}</li>`
     : `<li><span class="grow"><b>Message</b> · <span class="mono">${esc(B.short(x.from))} → ${esc(B.short(x.to))}</span> · ${nf(x.size)} bytes, sealed<br><span class="mono">${esc(when(x.time))} · block ${nf(x.block)}</span></span>${txA(x.tx)}</li>`).join('');
   return `<div class="lk-res">${okLi(true, 'Quantaquill record', `sent by ${r.from} · block ${nf(r.block)}`)}<ul class="list">${rows}</ul></div>`;
@@ -913,28 +935,7 @@ function renderMessages() {
 $('#ms-text').addEventListener('input', () => { $('#ms-count').textContent = `${nf($('#ms-text').value.length)} / 4,000`; msReset(); });
 $('#ms-to').addEventListener('input', msReset);
 function msReset() { msP = null; $('#ms-sign').classList.add('hide'); $('#ms-sum').innerHTML = ''; }
-$('#ms-pub').addEventListener('click', async () => {
-  if (!me) return nav('/keys');
-  const b = $('#ms-pub'), st = $('#ms-pub-st'); b.disabled = true;
-  st.className = 'nv-out'; st.textContent = 'Connecting your wallet…';
-  try {
-    const from = await B.account();
-    st.textContent = 'Checking what this address has published…';
-    const cur = await B.keyOf(from);
-    if (cur && cur.id === me.id) { st.classList.add('ok'); st.innerHTML = `<b>Already published.</b> ${esc(B.short(from))} has your key, fingerprint ${esc(me.id)}, since ${esc(when(cur.time))}.`; return; }
-    if (cur && !confirm(`${B.short(from)} already published another key (${cur.id}). Publish yours instead? New messages will be sealed to your key; messages already sent stay sealed to the old one.`)) { st.textContent = 'Kept the key that is published.'; return; }
-    st.textContent = 'Preparing and simulating…';
-    const p = await MS.prepareKey(me, { from });
-    if (!p.enough) throw new Error(`This wallet needs a little ETH on Robinhood Chain for the network fee (about ${eth_(p.cost)} ETH).`);
-    st.textContent = `Simulation passed · network fee about ${eth_(p.cost)} ETH. Confirm in your wallet: a QuillBook record, 0 ETH.`;
-    const h = await B.send(p);
-    st.textContent = 'Sent. Waiting for a block…';
-    const rc = await B.wait(h);
-    if (rc.status !== '0x1') throw new Error('The transaction failed on chain.');
-    st.classList.add('ok'); st.innerHTML = `<b>Key published.</b> Anyone can now write to ${esc(B.short(from))}. Fingerprint ${esc(me.id)}. ${txA(h)}`;
-  } catch (e) { st.classList.add('bad'); st.textContent = e.message || 'Cancelled.'; }
-  finally { b.disabled = false; }
-});
+$('#ms-pub').addEventListener('click', () => publishFlow($('#ms-pub'), $('#ms-pub-st')));
 $('#ms-prep').addEventListener('click', async () => {
   if (!me) return nav('/keys');
   const b = $('#ms-prep'), st = $('#ms-st'); b.disabled = true; msReset();
@@ -969,7 +970,10 @@ function msDraw() {
   el.innerHTML = rows.map((m) => {
     const head = `<span class="mono">${msTab === 'in' ? 'from ' + esc(B.short(m.from)) : 'to ' + esc(B.short(m.to))} · ${esc(when(m.time))}</span>`;
     if (!m.open) return `<div class="ms-msg locked">${head}<p>Not sealed to your key.</p></div>`;
-    const sig = msTab === 'out' ? '' : m.keyMatch ? okLi(true, 'Signed with the key the sender published') : m.keyMatch === false ? okLi(false, 'Signed with a key the sender did not publish', 'signer ' + m.signerId) : okLi(null, 'The sender has no published key', 'signer ' + m.signerId);
+    const sig = msTab === 'out' ? '' : m.signer === 'current' ? okLi(true, 'Signed with the sender’s current key')
+      : m.signer === 'earlier' ? okLi(true, 'Signed with an earlier key of the sender', 'used before they rotated · signer ' + m.signerId)
+      : m.signer === 'revoked' ? okLi(false, 'Signed with a key the sender has revoked', 'signer ' + m.signerId)
+      : m.hasKey ? okLi(false, 'Signed with a key the sender never published', 'signer ' + m.signerId) : okLi(null, 'The sender has no published key', 'signer ' + m.signerId);
     return `<div class="ms-msg">${head}<p class="ms-text">${esc(m.text)}</p>${sig}${txA(m.tx)}</div>`;
   }).join('');
 }
@@ -983,6 +987,81 @@ $('#ms-load').addEventListener('click', async () => {
     const [i, o] = await Promise.all([MS.list(me, a), MS.list(me, a, { sent: true })]);
     msRows = { in: i, out: o }; msDraw();
   } catch (e) { $('#ms-list').innerHTML = okLi(false, 'Could not load messages', e.message); }
+  finally { b.disabled = false; }
+});
+
+// ---------------- Quantum Key Rotation (0.15) ----------------
+function renderRot() {
+  const ks = data.oldKeys || [], n = ks.length;
+  $('#rot-info').textContent = n ? `This device keeps ${n} earlier key${n > 1 ? 's' : ''} (${ks.map((k) => k.id.slice(0, 9)).join(', ')}) to open what was sealed to ${n > 1 ? 'them' : 'it'}. Last rotation: ${when(ks[n - 1].at)}.` : 'No earlier keys on this device.';
+}
+async function sendStep(p, st, label) {
+  if (!p.enough) throw new Error(`This wallet needs a little ETH on Robinhood Chain for the network fee (about ${eth_(p.cost)} ETH).`);
+  st.textContent = `${label} Simulation passed · network fee about ${eth_(p.cost)} ETH. Confirm in your wallet: a QuillBook record, 0 ETH.`;
+  const h = await B.send(p);
+  st.textContent = `${label} Sent. Waiting for a block…`;
+  const rc = await B.wait(h);
+  if (rc.status !== '0x1') throw new Error('The transaction failed on chain.');
+  return h;
+}
+// Publish your key, or, if the wallet has one of your earlier keys published, publish the rotation to the new one.
+async function publishFlow(b, st) {
+  if (!me) return nav('/keys');
+  b.disabled = true; st.className = 'nv-out'; st.textContent = 'Connecting your wallet…';
+  try {
+    const from = await B.account();
+    st.textContent = 'Reading the key history of this address…';
+    const cur = await B.keyOf(from);
+    if (cur && cur.id === me.id && !cur.revoked) { st.classList.add('ok'); st.innerHTML = `<b>Already published.</b> ${esc(B.short(from))} has your key, fingerprint ${esc(me.id)}, since ${esc(when(cur.time))}.`; return; }
+    const old = cur && !cur.revoked ? (me.old || []).find((k) => k.id === cur.id) : null;
+    if (old) {
+      const nh = C.hex(B.cardHash(me.card)), done = cur.history.certs.some((c) => c.from === cur.hash && c.to === nh);
+      if (!done) await sendStep(await MS.prepareRotation(old, me, { from }), st, 'Step 1 of 2 · your old key signs the new one over.');
+      const h = await sendStep(await MS.prepareKey(me, { from }), st, 'Step 2 of 2 · publish the new key.');
+      st.classList.add('ok'); st.innerHTML = `<b>Rotated.</b> ${esc(B.short(from))} now has key ${esc(me.id)}, signed over by ${esc(old.id)}. New messages are sealed to the new key. ${txA(h)}`;
+      return;
+    }
+    if (cur && !cur.revoked && !confirm(`${B.short(from)} already has another key published (${cur.id}), and it is not one of yours on this device, so it can't sign over to your key. Publish yours anyway? Lookup will show the change as made by the wallet only.`)) { st.textContent = 'Kept the key that is published.'; return; }
+    const h = await sendStep(await MS.prepareKey(me, { from }), st, '');
+    st.classList.add('ok'); st.innerHTML = `<b>Key published.</b> Anyone can now write to ${esc(B.short(from))}. Fingerprint ${esc(me.id)}. ${txA(h)}`;
+  } catch (e) { st.classList.add('bad'); st.textContent = e.message || 'Cancelled.'; }
+  finally { b.disabled = false; }
+}
+$('#rot-go').addEventListener('click', async () => {
+  if (!me) return nav('/keys');
+  const pass = $('#rot-pass').value, st = $('#rot-st'), b = $('#rot-go');
+  if (!pass) return toast('Enter your passphrase to rotate.');
+  if (!confirm('Make a new key now? You get a new fingerprint and a new recovery code: write it down. Your old recovery code only brings back the old key. This device keeps the old key so old messages and files still open.')) return;
+  b.disabled = true; st.className = 'nv-out'; st.textContent = 'Checking your passphrase…';
+  try {
+    const seed = await C.unlockSeed(await S.get('lock'), pass);
+    if (C.hex(seed) !== C.hex(me.seed)) throw new Error('That passphrase belongs to a different key.');
+    st.textContent = 'Making and locking the new key…';
+    const ns = C.newSeed(), nme = C.identity(ns), oldId = me.id;
+    const next = { ...data, oldKeys: [...(data.oldKeys || []), { seed: C.hex(me.seed), id: me.id, at: Date.now() }] };
+    const lock = await C.lockSeed(ns, pass), blob = C.aeadSeal(nme.notesKey, C.utf8(JSON.stringify(next)), C.utf8('data'));
+    // data sealed to the new key goes in first, then the new lock, then it replaces the old data
+    await S.set('data2', C.b64u(blob)); await S.set('lock', lock); await S.set('data', C.b64u(blob)); await S.del('data2');
+    data = next; me = nme; lastBlob = blob; loadOld();
+    await S.set('card', C.b64u(me.card));
+    $('#who').textContent = me.id.slice(0, 9); $('#rot-pass').value = ''; $('#code-box').classList.add('hide');
+    renderKeys();
+    st.classList.add('ok');
+    st.innerHTML = `<b>New key ready:</b> ${esc(me.id)} (was ${esc(oldId)}). Next: open Backup and write down the new recovery code. If your old key is published, press <b>Publish to QuillBook</b> so your old key signs the new one over.`;
+  } catch (e) { st.classList.add('bad'); st.textContent = e.message || 'Cancelled.'; }
+  finally { b.disabled = false; }
+});
+$('#rot-pub').addEventListener('click', () => publishFlow($('#rot-pub'), $('#rot-st')));
+$('#rev-go').addEventListener('click', async () => {
+  if (!me) return nav('/keys');
+  const b = $('#rev-go'), st = $('#rot-st'); b.disabled = true; st.className = 'nv-out'; st.textContent = 'Connecting your wallet…';
+  try {
+    const p = await MS.prepareRevoke(MS.myKeys(me));
+    const how = p.signed ? 'It is signed by that key, which this device has.' : 'This device does not have that key, so the revocation rests on your wallet alone, and Lookup will say so.';
+    if (!confirm(`Revoke key ${p.key.id} on ${B.short(p.owner)}? Nobody will be able to seal new messages to it until a new key is published. ${how}`)) { st.textContent = 'Nothing was revoked.'; return; }
+    const h = await sendStep(p, st, '');
+    st.classList.add('ok'); st.innerHTML = `<b>Revoked.</b> Key ${esc(p.key.id)} on ${esc(B.short(p.owner))} is marked revoked${p.signed ? ', signed by the key itself' : ', by the wallet'}. ${txA(h)}`;
+  } catch (e) { st.classList.add('bad'); st.textContent = e.message || 'Cancelled.'; }
   finally { b.disabled = false; }
 });
 // ---------------- quantum vault: sealed files ----------------
@@ -1061,7 +1140,7 @@ $('#vo-file').addEventListener('change', async (e) => {
     const mineH = me && info.hashPk && C.hashId(info.hashPk) === C.hashId(me.hashPk);
     const hashLine = info.hashPk ? okLi(true, 'Hash signature checks out', `SLH-DSA (FIPS 205) · ${C.hashId(info.hashPk)}${mineH ? ' · your hash key' : cHash ? (C.hashId(cHash) === C.hashId(info.hashPk) ? ' · matches ' + c.name + '’s card' : ' · NOT the hash key on ' + c.name + '’s card') : ''}`) : okLi(null, 'No hash signature', 'sealed before 0.7 or without the SLH-DSA option');
     if (!me) { out.innerHTML = okLi(true, `Signed by ${by}`, `${info.meta.name} · ${kb(info.meta.size)}`) + hashLine + okLi(null, 'Unlock your key to open it', ''); return; }
-    const o = F.openFile(me, bytes); voOpened = o;
+    const o = withKeys((k) => F.openFile(k, bytes)); voOpened = o;
     out.innerHTML = okLi(true, `Signed by ${by}`, 'ML-DSA-65 signature checks out') + hashLine + okLi(true, `Opened: ${o.meta.name}`, `${kb(o.meta.size)} · sealed ${when(o.meta.t)}`);
     $('#vo-save').classList.remove('hide');
   } catch (err) { out.innerHTML = okLi(false, err.message); }

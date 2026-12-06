@@ -245,6 +245,14 @@
           <div class="code mono hide" id="code-box"></div>
         </div>
       </div>
+      <div class="card" id="rot-card">
+        <h3>Key rotation</h3>
+        <p>Replace your key without losing trust. Your current key signs the new one over on QuillBook, so anyone can check the change came from your old key and not only from your wallet. Old messages and files stay readable: earlier keys are kept on this device, locked with your passphrase.</p>
+        <p class="fine" id="rot-info"></p>
+        <div class="row wrapr"><input type="password" id="rot-pass" class="grow" placeholder="Your passphrase" autocomplete="current-password"><button class="btn" id="rot-go" type="button">Rotate key</button></div>
+        <div class="row wrapr"><button class="btn ghost" id="rot-pub" type="button">Publish to QuillBook</button><button class="ul" id="rev-go" type="button">Revoke my published key</button></div>
+        <div class="nv-out" id="rot-st" aria-live="polite"></div>
+      </div>
       <div class="card">
         <h3>Contacts</h3>
         <p>Paste a friend's key card to add them.</p>
@@ -672,6 +680,7 @@ quill seal &lt;file&gt; --to &lt;0x…&gt;   → file.qqf
 quill open &lt;file.qqf&gt;
 quill hash &lt;file&gt;
 quill lookup &lt;0x… | hash | tx | file&gt;
+quill history &lt;0x…&gt;
 quill inbox &lt;0x…&gt; [--sent]
 quill notary &lt;file&gt; &lt;tx&gt;</pre>
       </div>
@@ -798,6 +807,7 @@ quill notary &lt;file&gt; &lt;tx&gt;</pre>
       <details open><summary>What does quantum-safe actually mean here?</summary><p>Today’s chats and wallets mostly rely on elliptic-curve or RSA keys. A large quantum computer running Shor’s algorithm could break those. Quantaquill uses post-quantum encryption: it wraps every message with ML-KEM-768, a lattice-based scheme standardised by NIST in FIPS 203 for which no efficient quantum attack is known, combined with X25519 for today’s security.</p></details>
       <details><summary>What is the ZK holder pass?</summary><p>A pass link that proves its maker held at least 1,000,000 QUILL, without showing which wallet. You register once by sending 0 QUILL to a pass key made from your wallet signature; then your browser makes a zero-knowledge proof that your key is in the holder group. Anyone can check a pass against the chain.</p></details>
       <details><summary>What is a sealed tip?</summary><p>QUILL sent with a private note. The transfer is a normal token transfer you sign in your wallet; the note and the proof of the transfer are sealed so only your contact can read them, and opening the link checks the transfer on chain.</p></details>
+      <details><summary>How does Key Rotation work?</summary><p>On the Keys page, Rotate key makes a new key on this device. Publish to QuillBook then sends two records from your wallet, both 0 ETH: first your old key signs the new one over with ML-DSA-65, then the new key card is published. Anyone can look up your address and see that the new key was signed over by the old one, not just changed by the wallet. If a key is lost, Revoke marks it revoked; without the key that rests on your wallet alone, and Lookup says so. Your earlier keys stay on this device, so old messages and files still open. The new key has a new recovery code: write it down.</p></details>
       <details><summary>What is QuillBook?</summary><p>A small contract on Robinhood Chain that only records events: published keys, notary and claim hashes, and sealed messages. It holds no funds, keeps no storage and has no owner, admin or token, so nobody can change or stop it. It was deployed through the standard CREATE2 deployer, so its address, 0x9493e1b2c605d91bc9c5c58ccbd4c60f78db6c89, follows from its code. The source is in the repository under contracts/.</p></details>
       <details><summary>What can other people see in Quantum Messages?</summary><p>That an address wrote to another address, when, and how large the sealed message is. Not the words: they are encrypted in the sender’s browser with X-Wing (ML-KEM-768 + X25519) and AES-256-GCM, to the recipient’s published key and the sender’s own. A message stays on chain for good, so treat it like a letter you can’t take back.</p></details>
       <details><summary>What does the Notary do?</summary><p>It proves a file existed at a point in time. The file is hashed in your browser with SHA-256 and only that 32-byte hash is written to Robinhood Chain, as a QuillBook record (0 ETH, network fee only). The file never leaves your device. Anyone can check it later with the file and the transaction hash, or find it from 0.12 on with Quantum Lookup by address or by file.</p></details>

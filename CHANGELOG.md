@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.15.0 — 2026-12-07
+
+**Quantum Key Rotation.** Replace your key without losing trust, and revoke one you lost. No new contract: it uses QuillBook's `publishKey(bytes)` with two more record types, told apart by length and a 4-byte tag.
+
+- **Rotate** (Keys page). A new key is made and locked with your passphrase on this device. *Publish to QuillBook* then sends two 0 ETH records, each prepared, simulated and signed in your wallet:
+  1. `QQR1`: SHA3-256 of the old key card and of the new one, signed with ML-DSA-65 by the **old** key, bound to your address and the chain (3,377 bytes).
+  2. The new key card with its usual proof (0.13 format).
+- A new key counts as **signed over** when the key before it signed this record before it was revoked. That check rests on ML-DSA alone, so it still holds if the wallet's ECDSA key is ever broken. A key changed by the wallet alone is shown as *published by the wallet only, not signed over*.
+- **Revoke**. `QQX1` with the key's hash, signed by that key when this device has it (3,346 bytes), or by the wallet alone when the key is lost (37 bytes), and labelled that way. Nothing can be sealed to a revoked key; the Messages page and `quill seal` refuse it until a new key is published.
+- **Key history** in Quantum Lookup: every key an address published, newest first, with *first key*, *signed over by the key before it* or *wallet only*, and when it was revoked. Transaction lookups name rotation and revocation records.
+- **Every check runs against the history.** Inbox signatures now read: the sender's *current key*, an *earlier key* (used before they rotated), a key used *after it was revoked*, or a key they *never published*.
+- **Old messages and files still open.** Earlier keys are kept inside your encrypted data on this device and tried after the current key for Quantum Messages, Quantum Vault files and envelopes. Your new key has a new recovery code; the old code only brings back the old key.
+- The rotation writes the data sealed to the new key before it replaces the lock, and finishes the swap on the next unlock if the browser stops in between.
+- **CLI 0.15.0**: `quill history <0x…>`, key history and revocations in `quill lookup`, history-aware signer lines in `quill inbox`.
+- New FAQ entry: How does Key Rotation work?
+- Tests: payload sizes within the contract limit, rotate and link, wallet-only change, forged or copied rotation records, signed and wallet-only revocation, rotation after revocation, messages across a rotation, a key used after revocation (60 tests in total).
+
 ## 0.14.0 — 2026-12-06
 
 One release with three connected tools: **Lookup** finds what an address published, **Messages** uses that to write to it, and the **CLI** does both from a terminal.

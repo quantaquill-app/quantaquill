@@ -12,7 +12,7 @@ import * as F from '../src/files.js';
 import * as B from '../src/book.js';
 import * as MS from '../src/messages.js';
 
-export const VERSION = '0.14.0';
+export const VERSION = '0.15.0';
 const KEYFILE = process.env.QUILL_KEY || path.join(os.homedir(), '.quantaquill', 'key.json');
 const out = (s = '') => process.stdout.write(s + '\n');
 const fail = (s) => { process.stderr.write('quill: ' + s + '\n'); process.exit(1); };
@@ -32,6 +32,7 @@ const HELP = `Quantaquill CLI ${VERSION}: quantum-safe tools from your terminal.
   quill open <file.qqf> [--out f]  open a sealed file with your key
   quill hash <file>                SHA-256, as used by the Notary
   quill lookup <0x…|hash|tx|file>  Quantum Lookup on Robinhood Chain
+  quill history <0x…>              key history: published, rotated, revoked
   quill inbox <0x…> [--sent]       read your Quantum Messages
   quill notary <file> <tx>         check a file against its notary record
 
@@ -93,23 +94,29 @@ async function recipient(x) {
   if (B.isAddr(x)) {
     const k = await B.keyOf(x);
     if (!k) fail(`${x} has not published a Quantaquill key.`);
+    if (k.revoked) fail(`${x} revoked its key ${k.id}. Nothing will be sealed to it until it publishes a new one.`);
     process.stderr.write(`${B.short(x.toLowerCase())} → key ${k.id}, published ${when(k.time)}\n`);
     return k;
   }
   try { const c = C.parseCard(fs.existsSync(x) ? fs.readFileSync(x, 'utf8') : x); process.stderr.write(`key card → ${c.id}\n`); return c; } catch { fail('--to is neither an address nor a key card.'); }
 }
+const linkWord = { first: 'first key', linked: 'signed over by the key before it', wallet: 'published by the wallet only, not signed over', same: 'published again' };
 function printLookup(r) {
   const note = (n) => `  ${n.name.padEnd(7)} ${n.hash}${n.legacy ? '  (before 0.12)' : ''}\n          by ${n.by} · ${when(n.time)} · block ${n.block}\n          ${B.txLink(n.tx)}`;
   if (r.type === 'address') {
     out(r.addr);
-    out(r.key ? `key      ${r.key.id} · hash key ${r.key.hashId} · ${when(r.key.time)}` : 'key      none published (can’t receive Quantum Messages yet)');
+    const k = r.key, n = k ? k.history.keys.length : 0;
+    out(!k ? 'key      none published (can’t receive Quantum Messages yet)'
+      : k.revoked ? `key      ${k.id} · REVOKED ${when(k.revoked.time)}${k.revoked.signed ? ' (signed by the key)' : ' (by the wallet only)'}`
+      : `key      ${k.id} · hash key ${k.hashId} · ${when(k.time)}${n > 1 ? ` · ${linkWord[k.linked]}` : ''}`);
+    if (n > 1) out(`history  ${n} keys · see: quill history ${r.addr}`);
     out(`messages ${r.received} received · ${r.sent} sent`);
     out(r.notes.length ? 'records\n' + r.notes.map(note).join('\n') : 'records  none on QuillBook');
   } else if (r.type === 'hash') {
     out(r.notes.length ? `${r.hash}\nrecorded ${r.notes.length}×\n` + r.notes.map(note).join('\n') : `${r.hash}\nno record of this hash on QuillBook (records before 0.12 show up by transaction hash only)`);
   } else {
     out(`transaction ${r.tx} · from ${r.from} · block ${r.block}`);
-    for (const x of r.records) out(x.type === 'note' ? note(x) : x.type === 'key' ? `  key     ${x.valid ? x.id : 'proof does not check out'} · ${x.owner}` : `  message ${x.from} → ${x.to} · ${x.size} bytes, sealed`);
+    for (const x of r.records) out(x.type === 'note' ? note(x) : x.type === 'rotate' ? `  rotate  ${x.owner} · old key signs over to a new one` : x.type === 'revoke' ? `  revoke  ${x.owner} · ${x.signed ? 'signed by the key' : 'by the wallet only'}` : x.type === 'key' ? `  key     ${x.valid ? x.id : 'proof does not check out'} · ${x.owner}` : `  message ${x.from} → ${x.to} · ${x.size} bytes, sealed`);
   }
 }
 
@@ -166,6 +173,19 @@ export async function main(argv) {
       const query = fs.existsSync(q) && !B.isAddr(q) && !B.isHash(q) ? sha256(fs.readFileSync(q)) : q;
       try { printLookup(await B.lookup(query)); } catch (e) { fail(e.message); } return;
     }
+    case 'history': {
+      const a = o._[0]; if (!B.isAddr(a || '')) fail('quill history <0x address>');
+      let h; try { h = await B.historyOf(a); } catch (e) { fail(e.message); }
+      out(a.toLowerCase());
+      if (!h.keys.length) return out('no Quantaquill key published');
+      h.keys.forEach((k, i) => {
+        out(`${String(i + 1).padStart(2)}. ${k.id} · ${linkWord[k.linked]}${k === h.current && !k.revoked ? ' · CURRENT' : ''}`);
+        out(`    published ${when(k.time)} · block ${k.block} · ${B.txLink(k.tx)}`);
+        if (k.revoked) out(`    revoked ${when(k.revoked.time)} · ${k.revoked.signed ? 'signed by the key' : 'by the wallet only'} · ${B.txLink(k.revoked.tx)}`);
+      });
+      if (h.invalid) out(`(${h.invalid} record${h.invalid > 1 ? 's' : ''} that did not check out, ignored)`);
+      return;
+    }
     case 'inbox': {
       const a = o._[0]; if (!B.isAddr(a || '')) fail('quill inbox <the 0x address that published your key> [--sent]');
       const me = await loadKey(), rows = await MS.list(me, a, { sent: !!o.sent });
@@ -174,7 +194,8 @@ export async function main(argv) {
         out(`── ${o.sent ? 'to ' + m.to : 'from ' + m.from} · ${when(m.time)}`);
         if (!m.open) { out('   not sealed to your key'); continue; }
         out(m.text.replace(/^/gm, '   '));
-        if (!o.sent) out(m.keyMatch ? '   ✓ signed with the key the sender published' : m.keyMatch === false ? `   ✗ signed with a key the sender did not publish (${m.signerId})` : `   · the sender has no published key (${m.signerId})`);
+        if (!o.sent) out(m.signer === 'current' ? '   ✓ signed with the sender’s current key' : m.signer === 'earlier' ? '   ✓ signed with an earlier key of the sender, before they rotated'
+          : m.signer === 'revoked' ? `   ✗ signed with a key the sender has revoked (${m.signerId})` : m.hasKey ? `   ✗ signed with a key the sender never published (${m.signerId})` : `   · the sender has no published key (${m.signerId})`);
       }
       return;
     }

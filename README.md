@@ -26,7 +26,8 @@ A notebook, sealed rooms and time capsules with an AI that runs on your own devi
 | QuillBook | An event-only contract on Robinhood Chain: no funds, no storage, no owner. Records keys, notes and sealed messages. Deployed with CREATE2 at a fixed address. | `contracts/QuillBook.sol`, `src/book.js` |
 | Quantum Lookup | Look up a 0x address, file hash or transaction: published key, notary and claim records, messages in and out, read from the public RPC. | `src/book.js`, `src/app.js` |
 | Quantum Messages | Publish your key once, then anyone can write to your address. Sealed with X-Wing and signed with ML-DSA-65 in the browser; only ciphertext goes on chain. | `src/messages.js`, `src/app.js` |
-| Quantum CLI | `quill.mjs` for Node.js 20+: keys, sign, verify, seal, open, lookup, inbox, notary. Read-only on chain. | `cli/quill.mjs` |
+| Quantum Key Rotation | Replace your key on the Keys page: the old key signs the new one over (a `QQR1` QuillBook record, ML-DSA-65), then the new key is published. Revoke a key signed by it, or by the wallet alone if it is lost (`QQX1`). Lookup shows the key history; messages are checked against it. Earlier keys stay on the device so old messages and files still open. | `src/book.js`, `src/messages.js`, `src/app.js` |
+| Quantum CLI | `quill.mjs` for Node.js 20+: keys, sign, verify, seal, open, lookup, history, inbox, notary. Read-only on chain. | `cli/quill.mjs` |
 | Holder perks | Link a wallet by signing a plain message (no transaction). The QUILL balance is read from Robinhood Chain; 1,000,000 QUILL unlocks unlimited rooms and capsules, the Qwen3 1.7B model on supported GPUs and a Holder badge. | `src/holder.js`, `src/app.js` |
 | Seal lab | Make keys, seal, attack with a wrong key, flip one bit, watch it fail. | `src/tools.js` |
 | Envelope check, passphrase test, live connections, build check, benchmark | Working tools on the Proof and Speed pages. | `src/tools.js` |

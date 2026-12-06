@@ -37,6 +37,7 @@ const topicAddr = (a) => '0x' + word(a);
 
 // ---------- calldata (pure) ----------
 function bytesTail(b) { const h = hx(b); return word(b.length.toString(16)) + h.padEnd(Math.ceil(h.length / 64) * 64, '0'); }
+export const MAX_KEY = 8192;
 export const callKey = (payload) => '0x' + SEL.key + word('20') + bytesTail(payload);
 export function callNote(kind, hash) {
   if (!/^[0-9a-f]{8}$/.test(kind)) throw new Error('Unknown record kind.');
@@ -72,6 +73,85 @@ export function readKey(owner, payload) {
   return { card: card.slice(), kemPk: card.slice(0, 1216), sigPk: sigPk.slice(), hashPk: card.slice(3168), id: fingerprint(card.subarray(0, 3168)), hashId: hashId(card.subarray(3168)) };
 }
 
+// ---------- key rotation and revocation (0.15, pure) ----------
+// No new contract: rotations and revocations are more publishKey(bytes) records, told apart by length and a
+// 4-byte tag.
+//   key card  card (3200) || proof (3309)                                            6509 bytes (0.13)
+//   rotate    "QQR1" || SHA3(old card) || SHA3(new card) || ML-DSA-65 sig by the OLD key  3377 bytes
+//   revoke    "QQX1" || SHA3(card) || 0x01 || ML-DSA-65 sig by that key                   3346 bytes
+//             "QQX1" || SHA3(card) || 0x00   (the key is lost: only the wallet stands behind it)  37 bytes
+// A new key is "linked" when the key before it signed it over, before that older key was revoked. That check
+// rests on ML-DSA alone, so it still holds if the wallet's ECDSA key is ever broken. A wallet-only change or
+// revocation is shown as exactly that.
+const RTAG = te.encode('QQR1'), XTAG = te.encode('QQX1'), ROT = 4 + 32 + 32 + PROOF, REV0 = 4 + 32 + 1, REV1 = REV0 + PROOF;
+const cat = (...a) => { const o = new Uint8Array(a.reduce((n, x) => n + x.length, 0)); let i = 0; for (const x of a) { o.set(x, i); i += x.length; } return o; };
+const same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
+const rotMsg = (owner, oldH, newH) => cat(te.encode(`quantaquill.rotate/v1\nchain:${CHAIN.id}\nowner:${owner.toLowerCase()}\n`), oldH, newH);
+const revMsg = (owner, h) => cat(te.encode(`quantaquill.revoke/v1\nchain:${CHAIN.id}\nowner:${owner.toLowerCase()}\n`), h);
+export const cardHash = (card) => sha3_256(card);
+export function rotatePayload(oldKey, newCard, owner) {
+  if (!oldKey?.card || oldKey.card.length !== CARD || newCard?.length !== CARD) throw new Error('Both keys need to be from 0.7 or later.');
+  const oh = sha3_256(oldKey.card), nh = sha3_256(newCard);
+  if (same(oh, nh)) throw new Error('The new key is the same as the old one.');
+  return cat(RTAG, oh, nh, dsa.sign(rotMsg(owner, oh, nh), oldKey.sigSk));
+}
+// signer: the key being revoked, if you still have it. Without it the revocation rests on the wallet alone.
+export function revokePayload(card, owner, signer = null) {
+  const h = sha3_256(card);
+  if (!signer) return cat(XTAG, h, new Uint8Array([0]));
+  if (!same(sha3_256(signer.card), h)) throw new Error('That is not the key being revoked.');
+  return cat(XTAG, h, new Uint8Array([1]), dsa.sign(revMsg(owner, h), signer.sigSk));
+}
+const tagged = (p, tag) => same(p.subarray(0, 4), tag);
+export function readRecord(owner, payload) {
+  if (payload.length === CARD + PROOF) { const k = readKey(owner, payload); return k ? { type: 'key', ...k, hash: sha3_256(k.card) } : null; }
+  if (payload.length === ROT && tagged(payload, RTAG)) return { type: 'rotate', from: payload.slice(4, 36), to: payload.slice(36, 68), sig: payload.slice(68) };
+  if ((payload.length === REV0 && payload[36] === 0) || (payload.length === REV1 && payload[36] === 1)) {
+    if (tagged(payload, XTAG)) return { type: 'revoke', of: payload.slice(4, 36), signed: payload[36] === 1, sig: payload.length === REV1 ? payload.slice(37) : null };
+  }
+  return null;
+}
+const vfy = (sig, msg, pk) => { try { return dsa.verify(sig, msg, pk); } catch { return false; } };
+// recs: an address's Key records in chain order, each { payload, block, time, tx }.
+export function buildHistory(owner, recs) {
+  const a = owner.toLowerCase(), keys = [], rots = [], revs = [];
+  let bad = 0;
+  recs.forEach((r, i) => {
+    const x = readRecord(a, r.payload), at = { block: r.block, time: r.time, tx: r.tx, i };
+    if (!x) bad++;
+    else if (x.type === 'key') keys.push({ ...x, ...at });
+    else if (x.type === 'rotate') rots.push({ ...x, ...at });
+    else revs.push({ ...x, ...at });
+  });
+  const byHash = (h) => keys.filter((k) => same(k.hash, h));
+  // a revocation counts if it names a key this address published; a signed one also needs that key's signature
+  const revOk = revs.filter((v) => { const ks = byHash(v.of).filter((k) => k.i < v.i); return ks.length && (!v.signed || vfy(v.sig, revMsg(a, v.of), ks[0].sigPk)); });
+  const revokedAt = (h) => revOk.find((v) => same(v.of, h)) || null;
+  keys.forEach((k, n) => {
+    const r = revokedAt(k.hash);
+    k.revoked = r ? { block: r.block, time: r.time, tx: r.tx, signed: r.signed } : null;
+    if (n === 0) { k.linked = 'first'; return; }
+    const prev = keys[n - 1];
+    if (same(prev.hash, k.hash)) { k.linked = 'same'; return; }
+    const pr = revokedAt(prev.hash);
+    const ok = rots.some((c) => same(c.from, prev.hash) && same(c.to, k.hash) && (!pr || c.i < pr.i) && vfy(c.sig, rotMsg(a, c.from, c.to), prev.sigPk));
+    k.linked = ok ? 'linked' : 'wallet';
+  });
+  const pub = keys.map(({ i, hash, ...k }) => ({ ...k, hash: hx(hash) }));
+  const cur = pub.length ? pub[pub.length - 1] : null;
+  return { owner: a, keys: pub, current: cur, records: recs.length, invalid: bad, rotations: rots.length, revocations: revOk.length, certs: rots.map((c) => ({ from: hx(c.from), to: hx(c.to) })) };
+}
+// How a signing key relates to an address's history at a given block: 'current', 'earlier' (an older key, used
+// while it was still in force), 'revoked' (used after it was revoked), or null (not one of its keys).
+export function signerStatus(hist, sigPk, block = Infinity) {
+  if (!hist) return null;
+  const ks = hist.keys.filter((k) => same(k.sigPk, sigPk));
+  if (!ks.length) return null;
+  const k = ks[ks.length - 1];
+  if (k.revoked && k.revoked.block <= block) return 'revoked';
+  return k === hist.current ? 'current' : 'earlier';
+}
+
 // ---------- network ----------
 export async function rpc(method, params, f = fetch) {
   for (let i = 0; ; i++) {
@@ -105,14 +185,15 @@ const addrOf = (topic) => '0x' + topic.slice(-40);
 export const kindName = (k) => (k === KIND.notary ? 'notary' : k === KIND.claim ? 'claim' : 'other');
 const parseNote = (l, t) => ({ ...base(l, t), type: 'note', by: addrOf(l.topics[1]), kind: l.topics[2].slice(2, 10), name: kindName(l.topics[2].slice(2, 10)), hash: l.topics[3].slice(2) });
 
-// The current key of an address: the newest Key record whose proof checks out.
+// The key history of an address, and its current key: the newest key card whose proof checks out. A current key
+// that was revoked comes back with `revoked` set, and nothing should be sealed to it.
+export async function historyOf(addr, f = fetch) {
+  const a = addr.trim().toLowerCase(), ls = await logs([TOPIC.key, topicAddr(a)], f), t = await times(ls, f);
+  return buildHistory(a, ls.map((l) => ({ payload: logBytes(l.data), ...base(l, t) })));
+}
 export async function keyOf(addr, f = fetch) {
-  const a = addr.trim().toLowerCase(), ls = await logs([TOPIC.key, topicAddr(a)], f);
-  for (let i = ls.length - 1; i >= 0; i--) {
-    const k = readKey(a, logBytes(ls[i].data));
-    if (k) { const t = await times([ls[i]], f); return { ...k, ...base(ls[i], t), owner: a, count: ls.length }; }
-  }
-  return null;
+  const h = await historyOf(addr, f);
+  return h.current ? { ...h.current, owner: h.owner, count: h.records, history: h } : null;
 }
 
 // ---------- Quantum Lookup ----------
@@ -146,7 +227,12 @@ export async function byTx(hash, f = fetch) {
     if (l.address.toLowerCase() !== BOOK) continue;
     const t = { [l.blockNumber]: time };
     if (l.topics[0] === TOPIC.note) records.push(parseNote(l, t));
-    else if (l.topics[0] === TOPIC.key) { const k = readKey(addrOf(l.topics[1]), logBytes(l.data)); records.push({ ...base(l, t), type: 'key', owner: addrOf(l.topics[1]), valid: !!k, id: k?.id }); }
+    else if (l.topics[0] === TOPIC.key) {
+      const o = addrOf(l.topics[1]), x = readRecord(o, logBytes(l.data));
+      if (x?.type === 'rotate') records.push({ ...base(l, t), type: 'rotate', owner: o, from: hx(x.from), to: hx(x.to) });
+      else if (x?.type === 'revoke') records.push({ ...base(l, t), type: 'revoke', owner: o, of: hx(x.of), signed: x.signed });
+      else records.push({ ...base(l, t), type: 'key', owner: o, valid: !!x, id: x?.id });
+    }
     else if (l.topics[0] === TOPIC.message) records.push({ ...base(l, t), type: 'message', to: addrOf(l.topics[1]), from: addrOf(l.topics[2]), size: logBytes(l.data).length });
   }
   const input = (tx.input || '').toLowerCase();
