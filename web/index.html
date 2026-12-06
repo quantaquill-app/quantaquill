@@ -468,13 +468,33 @@
 </section>
 <section class="view" data-view="check">
   <div class="page wrap">
-    <header class="phead"><div class="eb">Quantum Safe Check</div><h2 class="pt">Is your wallet’s public key <em>already out there?</em></h2><p class="plede">Most addresses are a hash of a public key. The key itself stays hidden until the wallet signs something that lands on chain. Once it is public, a large enough quantum computer running Shor’s algorithm could one day work out the private key from it. That computer does not exist yet. Paste an address and see where it stands, and how much sits behind it, from real chain data.</p><ul class="ppoints"><li><b>Paste an address</b><span>No wallet connect, no signature, no seed.</span></li><li><b>Five chains and Bitcoin</b><span>Ethereum, Base, Arbitrum, Optimism, Robinhood Chain.</span></li><li><b>Exposed, hidden, how much</b><span>The reason, the ETH and BTC behind each key, and what to move first.</span></li></ul></header>
+    <header class="phead"><div class="eb">Quantum Safe Check</div><h2 class="pt">Is your wallet’s public key <em>already out there?</em></h2><p class="plede">Most addresses are a hash of a public key. The key itself stays hidden until the wallet signs something that lands on chain. Once it is public, a large enough quantum computer running Shor’s algorithm could one day work out the private key from it. That computer does not exist yet. Paste an address and see where it stands and how much sits behind it, from real chain data. Then move it to a fresh address, signed in your own wallet.</p><ul class="ppoints"><li><b>Paste an address</b><span>Checking needs no wallet, no signature, no seed.</span></li><li><b>Five chains and Bitcoin</b><span>Ethereum, Base, Arbitrum, Optimism, Robinhood Chain.</span></li><li><b>Check, measure, move</b><span>Exposed or hidden, the ETH and BTC behind each key, and a simulated move to a fresh address.</span></li></ul></header>
     <div class="card" id="qs-card">
       <h3>Check addresses</h3>
       <label class="f"><span>Up to 10 addresses, one per line. 0x… or Bitcoin (1…, 3…, bc1…)</span><textarea id="qs-in" class="mono" rows="4" placeholder="0x…&#10;bc1…" spellcheck="false" autocomplete="off"></textarea></label>
       <div class="row wrapr"><button class="btn" id="qs-go" type="button">Check</button><button class="btn ghost" id="qs-ex" type="button">Try examples</button><button class="btn ghost hide" id="qs-copy" type="button">Copy result</button></div>
       <div id="qs-out" aria-live="polite"></div>
       <p class="fine">Public addresses only. We never ask for a seed phrase or private key, and the addresses go straight from your browser to public RPCs: publicnode.com, the Robinhood Chain RPC, mempool.space (blockstream.info as backup). Nothing is sent to us.</p>
+    </div>
+    <div class="card hide" id="mv-card">
+      <div class="mv-head"><h3>Move to a fresh address</h3><button class="btn ghost small" id="mv-close" type="button">Close</button></div>
+      <ol class="mv-steps"><li class="on">Check</li><li class="on">Measure</li><li class="on now">Move</li></ol>
+      <div id="mv-from" class="mv-from"></div>
+      <ol class="mv-btc hide" id="mv-btc"></ol>
+      <label class="f"><span id="mv-to-l">1 · A fresh address from your own wallet, one that has never sent anything</span><input id="mv-to" class="mono" placeholder="0x…" spellcheck="false" autocomplete="off"></label>
+      <div class="row wrapr"><button class="btn ghost" id="mv-check" type="button">Check this address</button></div>
+      <div class="nv-out" id="mv-fresh" aria-live="polite"></div>
+      <div id="mv-eth">
+        <fieldset class="mv-amt"><legend>2 · How much</legend>
+          <label><input type="radio" name="mv-amt" value="max" checked> Everything, minus the network fee</label>
+          <label><input type="radio" name="mv-amt" value="set"> An amount <input id="mv-val" class="mono" inputmode="decimal" placeholder="0.25" autocomplete="off"> ETH</label>
+        </fieldset>
+        <div class="row wrapr"><button class="btn" id="mv-prep" type="button" disabled>3 · Prepare and simulate</button></div>
+        <div id="mv-sum" aria-live="polite"></div>
+        <div class="row wrapr"><button class="btn hide" id="mv-sign" type="button">4 · Sign in your wallet</button></div>
+        <div class="nv-out" id="mv-st" aria-live="polite"></div>
+      </div>
+      <p class="fine">Quantaquill prepares a plain ETH transfer and simulates it on the chain’s public RPC first. You sign it in your own wallet; Quantaquill never sees or holds a key. Keep the fee your wallet shows as suggested by this site: if the wallet raises it, an “everything” move no longer fits and the wallet will refuse it. A fresh address stays hidden only until it sends. Then its key is out too.</p>
     </div>
     <div class="grid2">
       <div class="card">
@@ -488,10 +508,11 @@
         <p><b>EVM.</b> Exposed if the account has sent a transaction (nonce above 0) or has an EIP-7702 delegation, which it signed. Code of any other kind means a smart contract: it has no private key, so check the wallets that own it.</p>
         <p><b>Bitcoin.</b> Legacy (1…), SegWit (bc1q…) and script (3…) addresses are exposed once coins are spent from them, a spend still waiting in the mempool included. Taproot (bc1p…) puts the public key in the address itself, so it is exposed from the start.</p>
         <p><b>Value at Risk.</b> Native balances only, in ETH and BTC, with no prices. One key controls the same 0x address on every EVM chain, so once its public key is out on one chain, its ETH on all five counts as exposed. Balances held as contract code are shown apart. Bitcoin counts the confirmed balance; unconfirmed amounts are noted, not added. Tokens are not counted.</p>
+        <p><b>Move.</b> Pick a row under Move first. The fresh address must have sent nothing, have no EIP-7702 delegation and hold no contract code on all five chains; if any chain cannot be read, the move waits. Then the transfer is prepared, simulated with eth_call and eth_estimateGas on that chain, and signed in your wallet, on the address being moved from. ETH only: tokens stay where they are. Bitcoin is moved in your Bitcoin wallet, with a guide and a check of the fresh address here.</p>
       </div>
     </div>
     <div class="card">
-      <p class="fine">Honest limits: this check sees chain data only. Signing a message, a login or a permit with a wallet also reveals its public key, and other chains are not covered. Coins sent straight to a raw public key (P2PK, used in Bitcoin’s early years) are exposed whatever the address shows. Exposed does not mean in danger today: no quantum computer can do this yet. Nothing here makes a wallet quantum-safe; that needs the chain to support post-quantum accounts. Your encryption in Quantaquill is already post-quantum. See also <a class="ul" href="/quantum">Post-quantum tools</a>.</p>
+      <p class="fine">Honest limits: this check sees chain data only. Signing a message, a login or a permit with a wallet also reveals its public key, and other chains are not covered. Coins sent straight to a raw public key (P2PK, used in Bitcoin’s early years) are exposed whatever the address shows. Exposed does not mean in danger today: no quantum computer can do this yet. Nothing here makes a wallet quantum-safe; that needs the chain to support post-quantum accounts. Moving to a fresh address only keeps the key hidden until that address sends. Your encryption in Quantaquill is already post-quantum. See also <a class="ul" href="/quantum">Post-quantum tools</a>.</p>
     </div>
   </div>
 </section>
@@ -667,6 +688,7 @@
       <div class="faq-tool"><input id="faq-q" placeholder="Search, or ask anything about Quantaquill" maxlength="200"><button class="btn" id="faq-ask" type="button">Ask the on-device AI</button></div>
       <div class="faq-meta"><span class="mono" id="faq-n"></span></div><div class="ai-out" id="faq-ai"></div></header>
     <div class="faq">
+      <details><summary>How does Move to a fresh address work?</summary><p>After a Quantum Safe Check, every exposed balance is listed under Move first. Pick one and paste a fresh address. Quantaquill checks it on all five EVM chains: it must never have sent a transaction, have no EIP-7702 delegation and not be a contract. Then it prepares a plain ETH transfer, simulates it on the chain’s public RPC and shows the network fee. You sign in your own wallet; Quantaquill never holds a key. Bitcoin can’t be signed here, so the page gives step-by-step instructions and checks the fresh Bitcoin address (bc1q…, never spent). A fresh address stays hidden only until it sends.</p></details>
       <details><summary>What do the post-quantum tools do?</summary><p>Check shows whether an address has revealed its public key on Robinhood Chain (it has once it sends a transaction). Claim links your wallet to your Quantaquill ML-DSA-65 key: the wallet signs a message, the ML-DSA key signs it too, and the claim’s hash is recorded on chain. Neither makes an ECDSA wallet quantum-safe; that needs the chain to add post-quantum accounts.</p></details>
       <details open><summary>What does quantum-safe actually mean here?</summary><p>Today’s chats and wallets mostly rely on elliptic-curve or RSA keys. A large quantum computer running Shor’s algorithm could break those. Quantaquill uses post-quantum encryption: it wraps every message with ML-KEM-768, a lattice-based scheme standardised by NIST in FIPS 203 for which no efficient quantum attack is known, combined with X25519 for today’s security.</p></details>
       <details><summary>What is the ZK holder pass?</summary><p>A pass link that proves its maker held at least 1,000,000 QUILL, without showing which wallet. You register once by sending 0 QUILL to a pass key made from your wallet signature; then your browser makes a zero-knowledge proof that your key is in the holder group. Anyone can check a pass against the chain.</p></details>

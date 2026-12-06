@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.11.0 — 2026-12-06
+
+- **Move to a fresh address** on `/check`, the step after Quantum Safe Check (0.9) and Quantum Value at Risk (0.10): check, measure, move.
+  - Each row under *Move first* gets a **Move** button (ETH) or **How to move** (BTC).
+  - *Fresh address check.* The destination must have sent no transaction, have no EIP-7702 delegation and hold no contract code on all five EVM chains (Ethereum, Base, Arbitrum, Optimism, Robinhood Chain). If any chain cannot be read, the move waits. The address being moved from and burn addresses are refused.
+  - *Prepare and simulate.* Everything minus the network fee, or a set amount. A plain ETH transfer on the row's chain, simulated with `eth_call` and `eth_estimateGas` on that chain's public RPC before you sign. The page shows the amount, the fee at most and what stays in the old address.
+  - *You sign in your wallet.* The wallet must be on the address being moved from; the page switches it to the right chain (and adds Robinhood Chain if needed) and checks chain and account again right before sending. Quantaquill never holds a key. After the block, the result links to the chain's explorer.
+  - *Bitcoin.* Quantaquill cannot sign Bitcoin, so the page gives step-by-step instructions and checks the new address: Native SegWit (bc1q…), never spent. Taproot is refused because its address is the public key.
+  - ETH only: tokens on the address stay where they are. A fresh address stays hidden only until it sends.
+- New FAQ entry: How does Move to a fresh address work?
+- Tests: fresh-address rules (sent, contract, unread chain, burn, own address), Bitcoin rules, exact ETH amounts, fee plan, everything-minus-fee, simulation failure, wrong account or chain, send and receipt (47 tests in total).
+
 ## 0.10.0 — 2026-12-06
 
 - **Quantum Value at Risk** on `/check`. Next to exposed or hidden, every check now shows how much sits behind each key, from real chain data. Read-only, as before.

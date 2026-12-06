@@ -10,6 +10,7 @@ import * as QT from './quantum.js';
 import * as F from './files.js';
 import * as G from './sign.js';
 import * as SC from './safecheck.js';
+import * as MV from './move.js';
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
@@ -957,6 +958,7 @@ $('#sc-sig').addEventListener('change', (e) => { scSig = e.target.files[0] || nu
 
 // ---------- Quantum Safe Check (0.9) + Quantum Value at Risk (0.10) ----------
 let qsLast = [];
+let mvList = [];
 const QS_LABEL = { exposed: 'Exposed', hidden: 'Hidden', 'hidden-partial': 'Hidden', contract: 'Contract', unknown: 'Not read' };
 function qsCard(r) {
   if (r.error) return `<div class="qs-res"><div class="qs-top"><span class="qs-badge">Not checked</span><span class="qs-addr mono">${esc(r.input)}</span></div><p class="qs-adv bad">${esc(r.error)}</p></div>`;
@@ -971,11 +973,12 @@ function qsCard(r) {
 function qsVar(res) {
   const ok = res.filter((r) => !r.error); if (!ok.length) return '';
   const q = SC.valueAtRisk(ok), T = q.totals;
+  mvList = q.moveFirst;
   const cell = (cls, label, p, note) => `<div class="qv-cell ${cls}"><span>${label}</span><b>${esc(SC.fmtPair(p))}</b><small>${note}</small></div>`;
   const cells = [cell('exposed', 'Behind an exposed key', T.exposed, 'public key already on chain'), cell('hidden', 'Behind a hidden key', T.hidden, 'public key still behind a hash')];
   if (T.contract.ETH > 0n) cells.push(cell('contract', 'In smart contracts', T.contract, 'check the wallets that own them'));
   const move = q.moveFirst.length
-    ? `<h4>Move first</h4><ol class="qv-move">${q.moveFirst.map((h) => `<li><b>${esc(SC.fmtCoin(h.coin, h.amount))}</b> on ${esc(h.chain)}${h.coin === 'ETH' && !h.own ? ' <i>key exposed on another chain</i>' : ''}<span class="mono">${esc(h.addr)}</span></li>`).join('')}</ol><p class="fine">Largest first, per coin. Move to a fresh address that has never sent anything, and keep it receive-only. Not urgent today: no quantum computer can do this yet.</p>`
+    ? `<h4>Move first</h4><ol class="qv-move">${q.moveFirst.map((h, i) => `<li><b>${esc(SC.fmtCoin(h.coin, h.amount))}</b> on ${esc(h.chain)}${h.coin === 'ETH' && !h.own ? ' <i>key exposed on another chain</i>' : ''}<button class="qv-mv" type="button" data-mv="${i}">${h.coin === 'BTC' ? 'How to move' : 'Move'}</button><span class="mono">${esc(h.addr)}</span></li>`).join('')}</ol><p class="fine">Largest first, per coin. Move to a fresh address that has never sent anything, and keep it receive-only. Not urgent today: no quantum computer can do this yet.</p>`
     : `<p class="fine">${T.exposed.ETH + T.exposed.BTC > 0n ? '' : 'No balance sits behind an exposed key in what was read.'}</p>`;
   const pend = q.pendingBtc !== 0n ? `<p class="fine">Plus ${esc(SC.fmtBtc(q.pendingBtc))} unconfirmed on exposed Bitcoin addresses, not counted.</p>` : '';
   const unread = q.unread.length ? `<p class="fine">Not read just now: ${esc([...new Set(q.unread.map((h) => h.chain))].join(', '))}. Totals leave these out. Check again to cover them.</p>` : '';
@@ -983,7 +986,7 @@ function qsVar(res) {
 }
 async function qsRun() {
   const out = $('#qs-out'), go = $('#qs-go'), cp = $('#qs-copy');
-  cp.classList.add('hide'); qsLast = [];
+  cp.classList.add('hide'); qsLast = []; mvClose();
   let list;
   try { list = SC.parseList($('#qs-in').value); } catch (e) { out.innerHTML = okLi(false, e.message); return; }
   if (!list.length) { out.innerHTML = okLi(false, 'Paste at least one address.'); return; }
@@ -1004,6 +1007,88 @@ $('#qs-ex').addEventListener('click', () => {
 });
 $('#qs-copy').addEventListener('click', async () => {
   try { await navigator.clipboard.writeText(SC.summary(qsLast)); toast('Result copied.'); } catch { toast('Could not copy. Select the text instead.'); }
+});
+
+// ---------- Move to a fresh address (0.11) ----------
+// prepare -> simulate -> you sign. ETH only; Bitcoin gets a guide and a check of the fresh address.
+let mvItem = null, mvFreshOk = null, mvPrep = null;
+function mvClose() { mvItem = mvFreshOk = mvPrep = null; $('#mv-card').classList.add('hide'); document.querySelectorAll('.qv-mv.on').forEach((b) => b.classList.remove('on')); }
+function mvReset(keepTo) {
+  mvFreshOk = null; mvPrep = null;
+  if (!keepTo) $('#mv-to').value = '';
+  $('#mv-fresh').innerHTML = ''; $('#mv-sum').innerHTML = ''; $('#mv-st').innerHTML = '';
+  $('#mv-prep').disabled = true; $('#mv-sign').classList.add('hide'); $('#mv-sign').disabled = false;
+}
+function mvOpen(i) {
+  const h = mvList[i]; if (!h) return;
+  mvItem = h; mvReset();
+  document.querySelectorAll('.qv-mv').forEach((b) => b.classList.toggle('on', b.dataset.mv === String(i)));
+  const btc = h.coin === 'BTC';
+  $('#mv-from').innerHTML = `From <b>${esc(SC.fmtCoin(h.coin, h.amount))}</b> on ${esc(h.chain)} · public key exposed<span class="mono">${esc(h.addr)}</span>`;
+  $('#mv-btc').innerHTML = MV.BTC_STEPS.map((x) => `<li>${esc(x)}</li>`).join('');
+  $('#mv-btc').classList.toggle('hide', !btc); $('#mv-eth').classList.toggle('hide', btc);
+  $('#mv-to').placeholder = btc ? 'bc1q…' : '0x…';
+  $('#mv-to-l').textContent = btc ? 'Check your new Bitcoin address: it must never have spent anything' : '1 · A fresh address from your own wallet, one that has never sent anything';
+  $('#mv-card').classList.remove('hide');
+  $('#mv-card').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  setTimeout(() => $('#mv-to').focus({ preventScroll: true }), 300);
+}
+$('#qs-out').addEventListener('click', (e) => { const b = e.target.closest('[data-mv]'); if (b) mvOpen(Number(b.dataset.mv)); });
+$('#mv-close').addEventListener('click', mvClose);
+$('#mv-to').addEventListener('input', () => mvReset(true));
+document.querySelectorAll('input[name=mv-amt]').forEach((r) => r.addEventListener('change', () => { mvPrep = null; $('#mv-sum').innerHTML = ''; $('#mv-sign').classList.add('hide'); }));
+$('#mv-val').addEventListener('input', () => { document.querySelector('input[name=mv-amt][value=set]').checked = true; mvPrep = null; $('#mv-sum').innerHTML = ''; $('#mv-sign').classList.add('hide'); });
+$('#mv-check').addEventListener('click', async () => {
+  if (!mvItem) return;
+  const btn = $('#mv-check'), out = $('#mv-fresh'), btc = mvItem.coin === 'BTC';
+  const v = $('#mv-to').value.trim();
+  if (!v) { out.innerHTML = okLi(false, 'Paste the fresh address first.'); return; }
+  btn.disabled = true; out.innerHTML = okLi(null, btc ? 'Reading Bitcoin…' : 'Reading all five chains…');
+  try {
+    const r = await MV.checkFresh(v, btc ? null : mvItem.addr);
+    if (btc && r.chain !== 'btc') throw new Error('Paste a Bitcoin address (bc1q…) for this move.');
+    if (!btc && r.chain !== 'evm') throw new Error('Paste an 0x address to move ETH to.');
+    out.innerHTML = okLi(r.ok, r.ok ? 'Fresh address' : 'Not a fresh address', [r.why, r.note].filter(Boolean).join(' '));
+    mvFreshOk = r.ok ? r.addr : null;
+    $('#mv-prep').disabled = !r.ok;
+  } catch (e) { out.innerHTML = okLi(false, e.message); }
+  btn.disabled = false;
+});
+$('#mv-prep').addEventListener('click', async () => {
+  if (!mvItem || !mvFreshOk) return;
+  const btn = $('#mv-prep'), out = $('#mv-sum');
+  let amount = 'max';
+  try { if (document.querySelector('input[name=mv-amt]:checked').value === 'set') amount = MV.parseEth($('#mv-val').value); }
+  catch (e) { out.innerHTML = okLi(false, e.message); return; }
+  btn.disabled = true; $('#mv-sign').classList.add('hide'); $('#mv-st').innerHTML = '';
+  out.innerHTML = okLi(null, 'Connecting your wallet, then simulating…');
+  try {
+    const p = await MV.prepareMove({ item: { chain: mvItem.chain, addr: mvItem.addr }, to: mvFreshOk, amount });
+    mvPrep = p;
+    const row = (k, v, cls = '') => `<li class="${cls}"><span>${k}</span><b>${esc(v)}</b></li>`;
+    out.innerHTML = `<ul class="mv-sum">${row('Move', SC.fmtEth(p.value), 'big')}${row('Chain', p.chain.name)}${row('From', p.from)}${row('To', p.to + ' · fresh')}${row('Network fee, at most', SC.fmtEth(p.fee))}${row('Left in the old address', SC.fmtEth(p.left - p.fee) + ' + any unused fee')}${row('Simulation', 'passed on ' + p.chain.name + ' · eth_call + eth_estimateGas', 'ok')}</ul>`
+      + `<p class="fine">${amount === 'max' ? 'Everything minus the fee. Whatever part of the fee is not used stays in the old address as a little dust. ' : ''}ETH only: tokens on this address stay where they are.</p>`;
+    $('#mv-sign').classList.remove('hide');
+  } catch (e) { out.innerHTML = okLi(false, e.message); }
+  btn.disabled = false;
+});
+$('#mv-sign').addEventListener('click', async () => {
+  const p = mvPrep; if (!p) return;
+  const btn = $('#mv-sign'), st = $('#mv-st');
+  btn.disabled = true; st.className = 'nv-out'; st.innerHTML = okLi(null, 'Confirm in your wallet…');
+  try {
+    const hash = await MV.sendMove(p);
+    const link = `<a class="ul" href="${esc(MV.txLink(p.chain.key, hash))}" target="_blank" rel="noopener">${esc(MV.short(hash))}</a>`;
+    st.innerHTML = okLi(null, 'Sent. Waiting for the block…') + `<p class="mono">${link}</p>`;
+    const r = await MV.waitMove(p, hash);
+    if (!r) st.innerHTML = okLi(null, 'Sent. Still waiting for the block.', 'Open the transaction to follow it.') + `<p class="mono">${link}</p>`;
+    else if (!r.ok) { st.className = 'nv-out bad'; st.innerHTML = okLi(false, 'The transaction failed on chain. Nothing moved.', 'block ' + r.block) + `<p class="mono">${link}</p>`; }
+    else {
+      st.className = 'nv-out ok';
+      st.innerHTML = okLi(true, `Moved ${SC.fmtEth(p.value)} to ${MV.short(p.to)}`, `${p.chain.name} · block ${r.block.toLocaleString('en-US')}`) + `<p class="mono">${link}</p><p class="fine">Keep ${esc(MV.short(p.to))} receive-only: the first transaction it sends puts its public key on chain. Run the check again to see the new totals.</p>`;
+      mvPrep = null; btn.classList.add('hide');
+    }
+  } catch (e) { st.className = 'nv-out bad'; st.innerHTML = okLi(false, e.code === 4001 ? 'You cancelled in your wallet. Nothing was sent.' : e.message); btn.disabled = false; }
 });
 
 function renderNotary() {
