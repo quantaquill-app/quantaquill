@@ -955,17 +955,31 @@ async function runCheck() {
 $('#sc-file').addEventListener('change', (e) => { scFile = e.target.files[0] || null; $('#sc-fname').textContent = scFile ? `${scFile.name} · ${kb(scFile.size)}` : '1 · The original file'; runCheck(); });
 $('#sc-sig').addEventListener('change', (e) => { scSig = e.target.files[0] || null; $('#sc-sname').textContent = scSig ? `${scSig.name} · ${kb(scSig.size)}` : '2 · Its .qqs signature'; runCheck(); });
 
-// ---------- Quantum Safe Check (0.9) ----------
+// ---------- Quantum Safe Check (0.9) + Quantum Value at Risk (0.10) ----------
 let qsLast = [];
 const QS_LABEL = { exposed: 'Exposed', hidden: 'Hidden', 'hidden-partial': 'Hidden', contract: 'Contract', unknown: 'Not read' };
 function qsCard(r) {
   if (r.error) return `<div class="qs-res"><div class="qs-top"><span class="qs-badge">Not checked</span><span class="qs-addr mono">${esc(r.input)}</span></div><p class="qs-adv bad">${esc(r.error)}</p></div>`;
   const v = SC.verdict(r);
   const rows = r.chain === 'evm'
-    ? r.chains.map((c) => `<li><b>${esc(c.name)}</b><i class="${esc(c.state || '')}">${esc(c.state || 'not read')}</i><span>${esc(c.why)}</span></li>`).join('')
-    : `<li><b>Bitcoin</b><i class="${esc(r.btc.state || '')}">${esc(r.btc.state || 'not read')}</i><span>${esc(SC.BTC_TYPE[r.btc.type])} · ${esc(r.btc.why)}${r.source ? ' · ' + esc(r.source) : ''}</span></li>`;
+    ? r.chains.map((c) => `<li><b>${esc(c.name)}</b><i class="${esc(c.state || '')}">${esc(c.state || 'not read')}</i><span>${esc(c.why)}</span><em class="qs-amt">${c.wei != null ? esc(SC.fmtEth(c.wei)) : '—'}</em></li>`).join('')
+    : `<li><b>Bitcoin</b><i class="${esc(r.btc.state || '')}">${esc(r.btc.state || 'not read')}</i><span>${esc(SC.BTC_TYPE[r.btc.type])} · ${esc(r.btc.why)}${r.source ? ' · ' + esc(r.source) : ''}</span><em class="qs-amt">${r.btc.sats != null ? esc(SC.fmtBtc(r.btc.sats)) : '—'}</em></li>`;
   const note = v === 'hidden-partial' ? '<p class="qs-adv fine">Some chains could not be read just now. Check again to cover them.</p>' : '';
   return `<div class="qs-res"><div class="qs-top"><span class="qs-badge ${esc(v.replace('-partial', ''))}">${QS_LABEL[v]}</span><span class="qs-addr mono">${esc(r.addr)}</span></div><ul class="qs-rows">${rows}</ul><p class="qs-adv">${esc(SC.advice(r))}</p>${note}</div>`;
+}
+// Quantum Value at Risk (0.10): native balances behind exposed vs hidden keys, from the same chain reads.
+function qsVar(res) {
+  const ok = res.filter((r) => !r.error); if (!ok.length) return '';
+  const q = SC.valueAtRisk(ok), T = q.totals;
+  const cell = (cls, label, p, note) => `<div class="qv-cell ${cls}"><span>${label}</span><b>${esc(SC.fmtPair(p))}</b><small>${note}</small></div>`;
+  const cells = [cell('exposed', 'Behind an exposed key', T.exposed, 'public key already on chain'), cell('hidden', 'Behind a hidden key', T.hidden, 'public key still behind a hash')];
+  if (T.contract.ETH > 0n) cells.push(cell('contract', 'In smart contracts', T.contract, 'check the wallets that own them'));
+  const move = q.moveFirst.length
+    ? `<h4>Move first</h4><ol class="qv-move">${q.moveFirst.map((h) => `<li><b>${esc(SC.fmtCoin(h.coin, h.amount))}</b> on ${esc(h.chain)}${h.coin === 'ETH' && !h.own ? ' <i>key exposed on another chain</i>' : ''}<span class="mono">${esc(h.addr)}</span></li>`).join('')}</ol><p class="fine">Largest first, per coin. Move to a fresh address that has never sent anything, and keep it receive-only. Not urgent today: no quantum computer can do this yet.</p>`
+    : `<p class="fine">${T.exposed.ETH + T.exposed.BTC > 0n ? '' : 'No balance sits behind an exposed key in what was read.'}</p>`;
+  const pend = q.pendingBtc !== 0n ? `<p class="fine">Plus ${esc(SC.fmtBtc(q.pendingBtc))} unconfirmed on exposed Bitcoin addresses, not counted.</p>` : '';
+  const unread = q.unread.length ? `<p class="fine">Not read just now: ${esc([...new Set(q.unread.map((h) => h.chain))].join(', '))}. Totals leave these out. Check again to cover them.</p>` : '';
+  return `<div class="qv"><div class="qv-head"><span class="eb">Quantum Value at Risk</span><span class="fine">native balances · no prices</span></div><div class="qv-grid">${cells.join('')}</div>${move}${pend}${unread}<p class="fine">One key controls the same 0x address on every EVM chain, so once its public key is out on one chain, the balance on all of them counts as exposed.</p></div>`;
 }
 async function qsRun() {
   const out = $('#qs-out'), go = $('#qs-go'), cp = $('#qs-copy');
@@ -976,7 +990,7 @@ async function qsRun() {
   go.disabled = true; out.innerHTML = okLi(null, `Reading ${list.length === 1 ? 'the chain' : list.length + ' addresses'}…`);
   try {
     const res = await Promise.all(list.map((p) => (p.error ? p : SC.check(p))));
-    out.innerHTML = res.map(qsCard).join('');
+    out.innerHTML = qsVar(res) + res.map(qsCard).join('');
     qsLast = res.filter((r) => !r.error);
     cp.classList.toggle('hide', !qsLast.length);
   } catch (e) { out.innerHTML = okLi(false, e.message || 'Something went wrong.'); }

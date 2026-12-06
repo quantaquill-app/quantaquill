@@ -108,7 +108,8 @@ export function classifyBtc(type, st) {
   const spent = (st?.chain_stats?.spent_txo_count || 0) + (st?.mempool_stats?.spent_txo_count || 0);
   const funded = (st?.chain_stats?.funded_txo_count || 0) + (st?.mempool_stats?.funded_txo_count || 0);
   const bal = (st?.chain_stats?.funded_txo_sum || 0) - (st?.chain_stats?.spent_txo_sum || 0);
-  const base = { type, spent, funded, sats: bal };
+  const pend = (st?.mempool_stats?.funded_txo_sum || 0) - (st?.mempool_stats?.spent_txo_sum || 0);
+  const base = st ? { type, spent, funded, sats: bal, pendingSats: pend } : { type, spent, funded };
   if (type === 'p2tr') return { ...base, state: 'exposed', why: 'Taproot puts the public key in the address itself' };
   if (spent > 0) return { ...base, state: 'exposed', why: `coins spent from it ${spent} time${spent === 1 ? '' : 's'}, which reveals the ${type === 'p2sh' || type === 'p2wsh' ? 'script and its keys' : 'public key'}` };
   return { ...base, state: 'hidden', why: funded ? 'has received coins but never spent any' : 'no activity yet' };
@@ -151,8 +152,8 @@ async function rpcBatch(url, calls, f = fetch) {
 export async function checkEvm(addr, f = fetch) {
   const chains = await Promise.all(EVM.map(async (c) => {
     try {
-      const [nonce, code] = await rpcBatch(c.rpc, [['eth_getTransactionCount', [addr, 'latest']], ['eth_getCode', [addr, 'latest']]], f);
-      return { id: c.id, name: c.name, ...classifyEvm(nonce, code) };
+      const [nonce, code, bal] = await rpcBatch(c.rpc, [['eth_getTransactionCount', [addr, 'latest']], ['eth_getCode', [addr, 'latest']], ['eth_getBalance', [addr, 'latest']]], f);
+      return { id: c.id, name: c.name, ...classifyEvm(nonce, code), wei: BigInt(bal || '0x0').toString() };
     } catch { return { id: c.id, name: c.name, state: null, why: 'could not read this chain right now' }; }
   }));
   return { chain: 'evm', addr, chains };
@@ -173,6 +174,73 @@ export function check(parsed, f = fetch) {
   return parsed.chain === 'evm' ? checkEvm(parsed.addr, f) : checkBtc(parsed.addr, parsed.type, f);
 }
 
+// ---------- Quantum Value at Risk (0.10) ----------
+// Native balances only (ETH on the five EVM chains, BTC on Bitcoin), read from the same calls as the check.
+// No prices: amounts are shown in the coin itself.
+//
+// One EVM private key controls the same 0x address on every EVM chain. So once its public key is out on
+// any chain, the balance on every chain is behind an exposed key, even where the account never sent.
+// A chain where the address holds contract code is left out: that balance is not held by this key alone.
+// Bitcoin: confirmed balance (funded minus spent). Unconfirmed amounts are reported apart, not added.
+const ETH_DEC = 18n, BTC_DEC = 8n;
+export function fmtUnits(v, dec, max = 6) {
+  v = BigInt(v); const neg = v < 0n; if (neg) v = -v;
+  const base = 10n ** dec, whole = v / base;
+  let frac = (v % base).toString().padStart(Number(dec), '0').slice(0, max).replace(/0+$/, '');
+  if (whole === 0n && !frac && v > 0n) return (neg ? '-' : '') + '<0.' + '0'.repeat(max - 1) + '1';
+  return (neg ? '-' : '') + whole.toLocaleString('en-US') + (frac ? '.' + frac : '');
+}
+export const fmtEth = (wei) => fmtUnits(wei, ETH_DEC) + ' ETH';
+export const fmtBtc = (sats) => fmtUnits(sats, BTC_DEC, 8) + ' BTC';
+
+// Holdings for one checked address: [{ addr, chain, coin, amount (base units, string), risk }]
+// risk: 'exposed' | 'hidden' | 'contract' | 'unknown'
+export function holdings(r) {
+  const out = [];
+  if (r.chain === 'btc') {
+    const b = r.btc || {};
+    if (b.sats == null) out.push({ addr: r.addr, chain: 'Bitcoin', coin: 'BTC', amount: null, risk: 'unknown' });
+    else out.push({ addr: r.addr, chain: 'Bitcoin', coin: 'BTC', amount: String(b.sats), pending: String(b.pendingSats || 0), risk: b.state || 'unknown' });
+    return out;
+  }
+  const v = verdict(r);
+  const keyOut = r.chains.some((c) => c.state === 'exposed');
+  for (const c of r.chains) {
+    if (!c.state || c.wei == null) { out.push({ addr: r.addr, chain: c.name, coin: 'ETH', amount: null, risk: 'unknown' }); continue; }
+    const risk = c.state === 'contract' ? 'contract' : keyOut ? 'exposed' : v === 'hidden' || v === 'hidden-partial' ? 'hidden' : 'unknown';
+    out.push({ addr: r.addr, chain: c.name, coin: 'ETH', amount: c.wei, risk, own: c.state === 'exposed' });
+  }
+  return out;
+}
+
+// Totals across every checked address, plus the order to move exposed holdings in (largest first, per coin).
+export function valueAtRisk(results) {
+  const sum = () => ({ ETH: 0n, BTC: 0n });
+  const t = { exposed: sum(), hidden: sum(), contract: sum() };
+  const all = [], unread = [];
+  let pendingBtc = 0n;
+  for (const r of results) {
+    if (r.error) continue;
+    for (const h of holdings(r)) {
+      if (h.amount == null) { unread.push(h); continue; }
+      const a = BigInt(h.amount);
+      if (t[h.risk]) t[h.risk][h.coin] += a;
+      if (h.pending && h.risk === 'exposed') pendingBtc += BigInt(h.pending);
+      all.push(h);
+    }
+  }
+  const moveFirst = all.filter((h) => h.risk === 'exposed' && BigInt(h.amount) > 0n)
+    .sort((a, b) => (a.coin !== b.coin ? (a.coin === 'BTC' ? -1 : 1) : BigInt(b.amount) > BigInt(a.amount) ? 1 : BigInt(b.amount) < BigInt(a.amount) ? -1 : 0));
+  return { totals: t, moveFirst, unread, pendingBtc, holdings: all };
+}
+export function fmtCoin(coin, amount) { return coin === 'BTC' ? fmtBtc(amount) : fmtEth(amount); }
+export function fmtPair(p) {
+  const s = [];
+  if (p.ETH > 0n) s.push(fmtEth(p.ETH));
+  if (p.BTC > 0n) s.push(fmtBtc(p.BTC));
+  return s.length ? s.join(' + ') : '0';
+}
+
 // Plain-text summary for copying.
 export function summary(results) {
   const L = ['Quantum Safe Check · quantaquill.com/check', ''];
@@ -182,6 +250,13 @@ export function summary(results) {
     if (r.chain === 'evm') for (const c of r.chains) L.push(`  ${c.name}: ${c.state || 'not read'} · ${c.why}`);
     else L.push(`  Bitcoin ${BTC_TYPE[r.btc.type]}: ${r.btc.why}`);
   }
+  const q = valueAtRisk(results);
+  L.push('', 'Quantum Value at Risk (native balances, no prices)');
+  L.push(`  Behind an exposed key: ${fmtPair(q.totals.exposed)}`);
+  L.push(`  Behind a hidden key:   ${fmtPair(q.totals.hidden)}`);
+  if (q.totals.contract.ETH > 0n) L.push(`  In smart contracts:    ${fmtPair(q.totals.contract)}`);
+  if (q.unread.length) L.push(`  Not read: ${q.unread.map((h) => h.chain).join(', ')}`);
+  if (q.moveFirst.length) { L.push('  Move first:'); q.moveFirst.forEach((h, i) => L.push(`   ${i + 1}. ${fmtCoin(h.coin, h.amount)} on ${h.chain} · ${h.addr}`)); }
   L.push('', 'Read-only. Signed messages and other chains are not covered.');
   return L.join('\n');
 }

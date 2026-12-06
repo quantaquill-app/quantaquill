@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.10.0 — 2026-12-06
+
+- **Quantum Value at Risk** on `/check`. Next to exposed or hidden, every check now shows how much sits behind each key, from real chain data. Read-only, as before.
+  - Each EVM chain row shows the address's ETH balance (`eth_getBalance`, added to the same batched call as the nonce and code). Each Bitcoin row shows the confirmed balance (funded minus spent outputs, from mempool.space or blockstream.info).
+  - A summary panel adds it up across all addresses: *behind an exposed key*, *behind a hidden key*, and *in smart contracts* when there is any. Native coins only (ETH, BTC), with no prices and no tokens.
+  - One private key controls the same 0x address on every EVM chain. So once its public key is out on one chain, its ETH on all five counts as exposed, even on chains where it never sent. Those rows are marked *key exposed on another chain*.
+  - *Move first* lists the exposed balances, largest first per coin, with the address and chain.
+  - Chains that could not be read are named and left out of the totals. Unconfirmed Bitcoin on exposed addresses is noted, not added.
+  - *Copy result* includes the totals and the move-first list.
+- Tests: amount formatting, one key across EVM chains, contract balances kept apart, unread chains, confirmed vs unconfirmed Bitcoin, hidden keys (36 tests in total).
+
 ## 0.9.0 — 2026-12-05
 
 - **Quantum Safe Check** (`/check`). Paste up to 10 addresses and see whether each wallet's public key is already on a public chain, from real chain data. Read-only: no wallet connect, nothing to sign.

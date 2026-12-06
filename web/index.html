@@ -468,7 +468,7 @@
 </section>
 <section class="view" data-view="check">
   <div class="page wrap">
-    <header class="phead"><div class="eb">Quantum Safe Check</div><h2 class="pt">Is your wallet’s public key <em>already out there?</em></h2><p class="plede">Most addresses are a hash of a public key. The key itself stays hidden until the wallet signs something that lands on chain. Once it is public, a large enough quantum computer running Shor’s algorithm could one day work out the private key from it. That computer does not exist yet. Paste an address and see where it stands, from real chain data.</p><ul class="ppoints"><li><b>Paste an address</b><span>No wallet connect, no signature, no seed.</span></li><li><b>Five chains and Bitcoin</b><span>Ethereum, Base, Arbitrum, Optimism, Robinhood Chain.</span></li><li><b>Exposed or hidden</b><span>With the reason, and what to do about it.</span></li></ul></header>
+    <header class="phead"><div class="eb">Quantum Safe Check</div><h2 class="pt">Is your wallet’s public key <em>already out there?</em></h2><p class="plede">Most addresses are a hash of a public key. The key itself stays hidden until the wallet signs something that lands on chain. Once it is public, a large enough quantum computer running Shor’s algorithm could one day work out the private key from it. That computer does not exist yet. Paste an address and see where it stands, and how much sits behind it, from real chain data.</p><ul class="ppoints"><li><b>Paste an address</b><span>No wallet connect, no signature, no seed.</span></li><li><b>Five chains and Bitcoin</b><span>Ethereum, Base, Arbitrum, Optimism, Robinhood Chain.</span></li><li><b>Exposed, hidden, how much</b><span>The reason, the ETH and BTC behind each key, and what to move first.</span></li></ul></header>
     <div class="card" id="qs-card">
       <h3>Check addresses</h3>
       <label class="f"><span>Up to 10 addresses, one per line. 0x… or Bitcoin (1…, 3…, bc1…)</span><textarea id="qs-in" class="mono" rows="4" placeholder="0x…&#10;bc1…" spellcheck="false" autocomplete="off"></textarea></label>
@@ -481,12 +481,13 @@
         <h3>Why it matters</h3>
         <p><b>Sent a transaction?</b> Then the public key is in that signature, on a public chain, for good. A large quantum computer could one day use it to work out the private key.</p>
         <p><b>Never sent anything?</b> The public key is still hidden behind a hash, which Shor’s algorithm does not break. That is far safer.</p>
-        <p>Most people in crypto don’t know which group their wallets are in. The check reads it from the chain: the account’s transaction count and code on each EVM chain, and spent outputs on Bitcoin.</p>
+        <p>Most people in crypto don’t know which group their wallets are in. The check reads it from the chain: the account’s transaction count, code and balance on each EVM chain, and spent outputs and balance on Bitcoin.</p>
       </div>
       <div class="card">
         <h3>How each result is read</h3>
         <p><b>EVM.</b> Exposed if the account has sent a transaction (nonce above 0) or has an EIP-7702 delegation, which it signed. Code of any other kind means a smart contract: it has no private key, so check the wallets that own it.</p>
         <p><b>Bitcoin.</b> Legacy (1…), SegWit (bc1q…) and script (3…) addresses are exposed once coins are spent from them, a spend still waiting in the mempool included. Taproot (bc1p…) puts the public key in the address itself, so it is exposed from the start.</p>
+        <p><b>Value at Risk.</b> Native balances only, in ETH and BTC, with no prices. One key controls the same 0x address on every EVM chain, so once its public key is out on one chain, its ETH on all five counts as exposed. Balances held as contract code are shown apart. Bitcoin counts the confirmed balance; unconfirmed amounts are noted, not added. Tokens are not counted.</p>
       </div>
     </div>
     <div class="card">

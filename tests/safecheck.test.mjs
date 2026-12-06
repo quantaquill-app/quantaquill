@@ -62,3 +62,38 @@ test('verdict across chains, with a fake network', async () => {
   assert.equal(Q.verdict(await Q.checkBtc('bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4', 'p2wpkh', down)), 'unknown');
   assert.equal(Q.verdict(await Q.checkBtc('bc1p0xlxvlhemja6c4dqv22uapctqupfhlxm9h8z3k2e72q4k9hcz7vqzk5jj0', 'p2tr', down)), 'exposed');
 });
+
+test('0.10 value at risk: balances, one key across EVM chains, contracts, unread chains', async () => {
+  assert.equal(Q.fmtEth('1240000000000000000'), '1.24 ETH');
+  assert.equal(Q.fmtEth('0'), '0 ETH');
+  assert.equal(Q.fmtEth('1'), '<0.000001 ETH');
+  assert.equal(Q.fmtBtc(5200000), '0.052 BTC');
+  assert.equal(Q.fmtEth('12345000000000000000000'), '12,345 ETH');
+  // sent only on Base, holds ETH on Ethereum: the Ethereum balance is exposed too (same key)
+  const bal = { eth: '0xde0b6b3a7640000', base: '0x6f05b59d3b20000', arbitrum: '0x0', optimism: '0x0', robinhood: '0x0' };
+  const fake = async (url, o) => {
+    if (url.includes('optimism')) return { ok: false, status: 500 };
+    const k = Object.keys(bal).find((x) => url.includes(x));
+    const code = url.includes('arbitrum') ? '0x6080' : '0x';
+    return { ok: true, status: 200, json: async () => JSON.parse(o.body).map((x) => ({ id: x.id, result: x.method === 'eth_getCode' ? code : x.method === 'eth_getBalance' ? (url.includes('arbitrum') ? '0x1bc16d674ec80000' : bal[k]) : url.includes('base') ? '0x2' : '0x0' })) };
+  };
+  const r = await Q.checkEvm('0x' + '4'.repeat(40), fake);
+  const q = Q.valueAtRisk([r]);
+  assert.equal(q.totals.exposed.ETH, 1500000000000000000n, 'Ethereum 1 + Base 0.5 behind the exposed key');
+  assert.equal(q.totals.contract.ETH, 2000000000000000000n, 'Arbitrum contract balance kept apart');
+  assert.deepEqual(q.unread.map((h) => h.chain), ['Optimism']);
+  assert.deepEqual(q.moveFirst.map((h) => h.chain), ['Ethereum', 'Base']);
+  assert.equal(q.moveFirst[0].own, false, 'Ethereum never sent, exposed through Base');
+  // Bitcoin: confirmed balance only; hidden address counts as hidden
+  const st = (spent, f, s, mf = 0) => ({ chain_stats: { spent_txo_count: spent, funded_txo_count: 2, funded_txo_sum: f, spent_txo_sum: s }, mempool_stats: { spent_txo_count: 0, funded_txo_count: mf ? 1 : 0, funded_txo_sum: mf, spent_txo_sum: 0 } });
+  const b1 = { chain: 'btc', addr: 'bc1qa', btc: Q.classifyBtc('p2wpkh', st(1, 300000, 100000, 7000)) };
+  const b2 = { chain: 'btc', addr: 'bc1qb', btc: Q.classifyBtc('p2wpkh', st(0, 50000, 0)) };
+  const q2 = Q.valueAtRisk([r, b1, b2, { input: 'x', error: 'bad' }]);
+  assert.equal(q2.totals.exposed.BTC, 200000n); assert.equal(q2.totals.hidden.BTC, 50000n); assert.equal(q2.pendingBtc, 7000n);
+  assert.equal(Q.fmtPair(q2.totals.exposed), '1.5 ETH + 0.002 BTC');
+  assert.match(Q.summary([r, b1]), /Behind an exposed key: 1.5 ETH \+ 0.002 BTC/);
+  // hidden EVM key: balances count as hidden
+  const quiet = async (url, o) => ({ ok: true, status: 200, json: async () => JSON.parse(o.body).map((x) => ({ id: x.id, result: x.method === 'eth_getBalance' ? '0x10' : x.method === 'eth_getCode' ? '0x' : '0x0' })) });
+  const h = Q.valueAtRisk([await Q.checkEvm('0x' + '5'.repeat(40), quiet)]);
+  assert.equal(h.totals.hidden.ETH, 80n); assert.equal(h.totals.exposed.ETH, 0n); assert.equal(h.moveFirst.length, 0);
+});
