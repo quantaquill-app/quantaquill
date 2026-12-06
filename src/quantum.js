@@ -7,7 +7,8 @@
 //
 // Claim: links a wallet to your Quantaquill ML-DSA-65 key (FIPS 204). The wallet signs a fixed message
 // (no transaction), your ML-DSA key signs the message plus that signature, and the SHA-256 of the claim
-// goes on chain in a zero-value transaction to yourself: input = "QQC1" (0x51514331) + sha256(claim).
+// goes on chain. Since 0.12 that is a QuillBook Note record (kind "QQC1") sent by the wallet, so Quantum Lookup
+// finds it. Claims from 0.5 to 0.11 (a zero-value transaction to yourself, input = "QQC1" + sha256) still check.
 // It proves, from today's block onward, that whoever controls the wallet also held this quantum-safe key.
 // It does not make the wallet itself quantum-safe; that needs the chain to support it.
 import { ml_dsa65 as dsa } from '@noble/post-quantum/ml-dsa.js';
@@ -15,6 +16,7 @@ import { sha3_256 } from '@noble/hashes/sha3.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { recover } from './holder.js';
 import { rpc } from './notary.js';
+import * as B from './book.js';
 import { b64u, unb64u, hex, utf8 } from './crypto.js';
 
 export const TAG = '51514331'; // "QQC1"
@@ -82,12 +84,10 @@ export async function verify(code, txHash) {
   let rec; try { rec = JSON.parse(new TextDecoder().decode(unb64u(code))); } catch { return { ok: false, why: 'This is not a valid claim link.' }; }
   const off = checkOffline(rec); if (!off.ok) return off;
   if (!/^0x[0-9a-fA-F]{64}$/.test(txHash || '')) return { ...off, ok: false, why: 'The claim has no transaction to check.' };
-  const tx = await rpc('eth_getTransactionByHash', [txHash]);
-  if (!tx || !tx.blockNumber) return { ...off, ok: false, why: 'The record transaction was not found on Robinhood Chain.' };
-  const rc = await rpc('eth_getTransactionReceipt', [txHash]);
-  if (!rc || rc.status !== '0x1') return { ...off, ok: false, why: 'The record transaction failed on chain.' };
-  if (tx.from.toLowerCase() !== off.wallet) return { ...off, ok: false, why: 'The record was sent by a different wallet than the one in the claim.' };
-  if ((tx.input || '').toLowerCase() !== dataFor(claimHash(rec))) return { ...off, ok: false, why: 'The transaction does not record this claim.' };
-  const blk = await rpc('eth_getBlockByNumber', [tx.blockNumber, false]);
-  return { ...off, ok: true, block: parseInt(tx.blockNumber, 16), time: parseInt(blk.timestamp, 16) * 1000, tx: txHash };
+  const r = await B.byTx(txHash);
+  if (!r.ok) return { ...off, ok: false, why: r.why === 'This transaction is not a Quantaquill record.' ? 'The transaction does not record this claim.' : r.why.replace('This transaction', 'The record transaction') };
+  const want = claimHash(rec), n = r.records.find((x) => x.type === 'note' && x.kind === B.KIND.claim && x.hash === want);
+  if (!n) return { ...off, ok: false, why: 'The transaction does not record this claim.' };
+  if (n.by !== off.wallet) return { ...off, ok: false, why: 'The record was sent by a different wallet than the one in the claim.' };
+  return { ...off, ok: true, block: n.block, time: n.time, tx: txHash };
 }

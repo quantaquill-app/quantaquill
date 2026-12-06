@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.14.0 — 2026-12-06
+
+One release with three connected tools: **Lookup** finds what an address published, **Messages** uses that to write to it, and the **CLI** does both from a terminal.
+
+- **QuillBook** (`contracts/QuillBook.sol`), a small contract that only records events. It holds no funds, keeps no storage and has no owner, admin, token or upgrade path; sending ETH to it reverts.
+  - `publishKey(bytes)` → `Key(owner, card)`, `note(bytes4, bytes32)` → `Note(by, kind, hash)`, `send(address, bytes)` → `Message(to, from, box)`.
+  - Deployed once through the standard CREATE2 deployer (`0x4e59…956c`) with salt `keccak256("quantaquill.quillbook.v1")`, so it can only land at `0x9493e1b2c605d91bc9c5c58ccbd4c60f78db6c89`. Anyone can deploy it from the Lookup page: the address is simulated with `eth_call` first, then you sign.
+  - Compiler input, ABI and bytecode are in `contracts/QuillBook.json` (solc 0.8.28, optimizer 200, evmVersion paris).
+- **0.12 Quantum Lookup** on `/lookup`. Paste a 0x address, a file hash or a transaction hash, or drop a file (hashed in the browser). Shows the Quantaquill key an address published, its notary and claim records, and how many messages it sent and received, read with `eth_getLogs` from the public Robinhood Chain RPC in windows it accepts. Links: `/lookup#q=…`.
+  - Notary and claim records are now written to QuillBook (`QQN1`, `QQC1` kinds), still 0 ETH, prepared and simulated before you sign.
+  - Records made with 0.4 to 0.11 (transactions to yourself) still check by transaction hash, but do not show up by address or by file. The page says so.
+- **0.13 Quantum Messages** on `/messages`.
+  - Publish your key once: your key card plus an ML-DSA-65 proof that binds it to your address and chain.
+  - Write to any address that published a key: the message is sealed in your browser with X-Wing (ML-KEM-768 + X25519) and AES-256-GCM, signed with ML-DSA-65, and sealed to you too. Only the ciphertext goes on chain.
+  - Inbox and Sent are read from the chain and opened with your key. Each message shows whether it was signed with the key the sender published.
+  - Public: who wrote to whom, when, and the size. Private: the words. Links: `/messages#to=0x…`.
+- **0.14 Quantum CLI** on `/cli`: one file, `quill.mjs`, for Node.js 20 or later, built from `cli/quill.mjs` and listed in `build.json`.
+  - `key new | import | show`, `sign`, `verify`, `seal --to <address or key card>`, `open`, `hash`, `lookup`, `inbox [--sent]`, `notary <file> <tx>`.
+  - The same `.qqs` and `.qqf` formats as the browser. The key is a file on your machine, locked with your passphrase (scrypt + AES-256-GCM).
+  - Read-only on chain: it never touches a wallet key and never sends a transaction.
+- New FAQ entries: What is QuillBook? What can other people see in Quantum Messages?
+- Tests: event topics and selectors, key proof bound to the address, lookup by address, hash and transaction (new and old records), RPC windows, messages end to end (only the recipient and sender can open them; the chain only sees ciphertext), a signer that does not match the published key, deploy transaction (54 tests in total).
+
 ## 0.11.0 — 2026-12-06
 
 - **Move to a fresh address** on `/check`, the step after Quantum Safe Check (0.9) and Quantum Value at Risk (0.10): check, measure, move.

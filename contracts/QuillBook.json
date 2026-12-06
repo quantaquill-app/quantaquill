@@ -1,0 +1,185 @@
+{
+ "compiler": "0.8.28+commit.7893614a",
+ "input": {
+  "language": "Solidity",
+  "sources": {
+   "QuillBook.sol": {
+    "content": "// SPDX-License-Identifier: MIT\npragma solidity 0.8.28;\n\n/// @title QuillBook: public records for Quantaquill on Robinhood Chain.\n/// @notice A write-only log. It holds no funds, has no owner, no admin, no storage and no tokens.\n/// Every function only emits an event, so anyone can read the records with eth_getLogs.\n///  - Key:     a Quantaquill key card (X-Wing + ML-DSA-65 + SLH-DSA public keys) with an ML-DSA-65\n///             proof that the sender holds it. The latest Key from an address is its current key.\n///  - Note:    a 32-byte hash. kind \"QQN1\" = SHA-256 of a file (notary), \"QQC1\" = SHA-256 of a claim.\n///  - Message: an envelope encrypted in the browser to the recipient's key. Only ciphertext goes on chain.\ncontract QuillBook {\n    event Key(address indexed owner, bytes card);\n    event Note(address indexed by, bytes4 indexed kind, bytes32 indexed hash);\n    event Message(address indexed to, address indexed from, bytes box);\n\n    uint256 public constant MAX_KEY = 8192;\n    uint256 public constant MAX_BOX = 16384;\n\n    function publishKey(bytes calldata card) external {\n        require(card.length > 0 && card.length <= MAX_KEY, \"size\");\n        emit Key(msg.sender, card);\n    }\n\n    function note(bytes4 kind, bytes32 hash) external {\n        require(hash != bytes32(0), \"hash\");\n        emit Note(msg.sender, kind, hash);\n    }\n\n    function send(address to, bytes calldata box) external {\n        require(to != address(0), \"to\");\n        require(box.length > 0 && box.length <= MAX_BOX, \"size\");\n        emit Message(to, msg.sender, box);\n    }\n}\n"
+   }
+  },
+  "settings": {
+   "optimizer": {
+    "enabled": true,
+    "runs": 200
+   },
+   "evmVersion": "paris",
+   "metadata": {
+    "bytecodeHash": "ipfs"
+   },
+   "outputSelection": {
+    "*": {
+     "*": [
+      "abi",
+      "evm.bytecode.object",
+      "evm.deployedBytecode.object",
+      "metadata"
+     ]
+    }
+   }
+  }
+ },
+ "abi": [
+  {
+   "anonymous": false,
+   "inputs": [
+    {
+     "indexed": true,
+     "internalType": "address",
+     "name": "owner",
+     "type": "address"
+    },
+    {
+     "indexed": false,
+     "internalType": "bytes",
+     "name": "card",
+     "type": "bytes"
+    }
+   ],
+   "name": "Key",
+   "type": "event"
+  },
+  {
+   "anonymous": false,
+   "inputs": [
+    {
+     "indexed": true,
+     "internalType": "address",
+     "name": "to",
+     "type": "address"
+    },
+    {
+     "indexed": true,
+     "internalType": "address",
+     "name": "from",
+     "type": "address"
+    },
+    {
+     "indexed": false,
+     "internalType": "bytes",
+     "name": "box",
+     "type": "bytes"
+    }
+   ],
+   "name": "Message",
+   "type": "event"
+  },
+  {
+   "anonymous": false,
+   "inputs": [
+    {
+     "indexed": true,
+     "internalType": "address",
+     "name": "by",
+     "type": "address"
+    },
+    {
+     "indexed": true,
+     "internalType": "bytes4",
+     "name": "kind",
+     "type": "bytes4"
+    },
+    {
+     "indexed": true,
+     "internalType": "bytes32",
+     "name": "hash",
+     "type": "bytes32"
+    }
+   ],
+   "name": "Note",
+   "type": "event"
+  },
+  {
+   "inputs": [],
+   "name": "MAX_BOX",
+   "outputs": [
+    {
+     "internalType": "uint256",
+     "name": "",
+     "type": "uint256"
+    }
+   ],
+   "stateMutability": "view",
+   "type": "function"
+  },
+  {
+   "inputs": [],
+   "name": "MAX_KEY",
+   "outputs": [
+    {
+     "internalType": "uint256",
+     "name": "",
+     "type": "uint256"
+    }
+   ],
+   "stateMutability": "view",
+   "type": "function"
+  },
+  {
+   "inputs": [
+    {
+     "internalType": "bytes4",
+     "name": "kind",
+     "type": "bytes4"
+    },
+    {
+     "internalType": "bytes32",
+     "name": "hash",
+     "type": "bytes32"
+    }
+   ],
+   "name": "note",
+   "outputs": [],
+   "stateMutability": "nonpayable",
+   "type": "function"
+  },
+  {
+   "inputs": [
+    {
+     "internalType": "bytes",
+     "name": "card",
+     "type": "bytes"
+    }
+   ],
+   "name": "publishKey",
+   "outputs": [],
+   "stateMutability": "nonpayable",
+   "type": "function"
+  },
+  {
+   "inputs": [
+    {
+     "internalType": "address",
+     "name": "to",
+     "type": "address"
+    },
+    {
+     "internalType": "bytes",
+     "name": "box",
+     "type": "bytes"
+    }
+   ],
+   "name": "send",
+   "outputs": [],
+   "stateMutability": "nonpayable",
+   "type": "function"
+  }
+ ],
+ "bytecode": "0x6080604052348015600f57600080fd5b506104218061001f6000396000f3fe608060405234801561001057600080fd5b50600436106100575760003560e01c806313ec30261461005c578063510f6b8714610077578063be4277a21461008c578063c89acc8614610095578063fe486f6e146100a8575b600080fd5b61006561400081565b60405190815260200160405180910390f35b61008a6100853660046102e0565b6100bb565b005b61006561200081565b61008a6100a3366004610322565b610151565b61008a6100b6366004610383565b610224565b80158015906100cc57506120008111155b61010a5760405162461bcd60e51b81526004016101019060208082526004908201526373697a6560e01b604082015260600190565b60405180910390fd5b336001600160a01b03167f7af854acd24d0aeaeb076324cf5068408d33457397919ff329b9dc1a1cee356d83836040516101459291906103bc565b60405180910390a25050565b6001600160a01b03831661018c5760405162461bcd60e51b8152602060048201526002602482015261746f60f01b6044820152606401610101565b801580159061019d57506140008111155b6101d25760405162461bcd60e51b81526004016101019060208082526004908201526373697a6560e01b604082015260600190565b336001600160a01b0316836001600160a01b03167f24cfd3ed6f64f88075a1f15540139e65963e8219cd00965c7b9ae198d4e4fc1a84846040516102179291906103bc565b60405180910390a3505050565b8061025a5760405162461bcd60e51b8152600401610101906020808252600490820152630d0c2e6d60e31b604082015260600190565b60405181906001600160e01b031984169033907f54074098bf98d207b3b8e303bc634934e61636c2b2ff41ad9da99ce843310fe090600090a45050565b60008083601f8401126102a957600080fd5b50813567ffffffffffffffff8111156102c157600080fd5b6020830191508360208285010111156102d957600080fd5b9250929050565b600080602083850312156102f357600080fd5b823567ffffffffffffffff81111561030a57600080fd5b61031685828601610297565b90969095509350505050565b60008060006040848603121561033757600080fd5b83356001600160a01b038116811461034e57600080fd5b9250602084013567ffffffffffffffff81111561036a57600080fd5b61037686828701610297565b9497909650939450505050565b6000806040838503121561039657600080fd5b82356001600160e01b0319811681146103ae57600080fd5b946020939093013593505050565b60208152816020820152818360408301376000818301604090810191909152601f909201601f1916010191905056fea2646970667358221220600f03178713796ea54fb77f97644d4b95c74a90932106110eae69fb90cd13c164736f6c634300081c0033",
+ "deployedBytecode": "0x608060405234801561001057600080fd5b50600436106100575760003560e01c806313ec30261461005c578063510f6b8714610077578063be4277a21461008c578063c89acc8614610095578063fe486f6e146100a8575b600080fd5b61006561400081565b60405190815260200160405180910390f35b61008a6100853660046102e0565b6100bb565b005b61006561200081565b61008a6100a3366004610322565b610151565b61008a6100b6366004610383565b610224565b80158015906100cc57506120008111155b61010a5760405162461bcd60e51b81526004016101019060208082526004908201526373697a6560e01b604082015260600190565b60405180910390fd5b336001600160a01b03167f7af854acd24d0aeaeb076324cf5068408d33457397919ff329b9dc1a1cee356d83836040516101459291906103bc565b60405180910390a25050565b6001600160a01b03831661018c5760405162461bcd60e51b8152602060048201526002602482015261746f60f01b6044820152606401610101565b801580159061019d57506140008111155b6101d25760405162461bcd60e51b81526004016101019060208082526004908201526373697a6560e01b604082015260600190565b336001600160a01b0316836001600160a01b03167f24cfd3ed6f64f88075a1f15540139e65963e8219cd00965c7b9ae198d4e4fc1a84846040516102179291906103bc565b60405180910390a3505050565b8061025a5760405162461bcd60e51b8152600401610101906020808252600490820152630d0c2e6d60e31b604082015260600190565b60405181906001600160e01b031984169033907f54074098bf98d207b3b8e303bc634934e61636c2b2ff41ad9da99ce843310fe090600090a45050565b60008083601f8401126102a957600080fd5b50813567ffffffffffffffff8111156102c157600080fd5b6020830191508360208285010111156102d957600080fd5b9250929050565b600080602083850312156102f357600080fd5b823567ffffffffffffffff81111561030a57600080fd5b61031685828601610297565b90969095509350505050565b60008060006040848603121561033757600080fd5b83356001600160a01b038116811461034e57600080fd5b9250602084013567ffffffffffffffff81111561036a57600080fd5b61037686828701610297565b9497909650939450505050565b6000806040838503121561039657600080fd5b82356001600160e01b0319811681146103ae57600080fd5b946020939093013593505050565b60208152816020820152818360408301376000818301604090810191909152601f909201601f1916010191905056fea2646970667358221220600f03178713796ea54fb77f97644d4b95c74a90932106110eae69fb90cd13c164736f6c634300081c0033",
+ "address": "0x9493e1b2c605d91bc9c5c58ccbd4c60f78db6c89",
+ "create2": {
+  "deployer": "0x4e59b44847b379578588920ca78fbf26c0b4956c",
+  "salt": "0x6ca22bc7e6d66602fe415b8a63d192ae08bbed4e5f72bea92eebf9bb6c511363",
+  "saltOf": "keccak256(\"quantaquill.quillbook.v1\")"
+ }
+}

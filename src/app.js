@@ -11,6 +11,9 @@ import * as F from './files.js';
 import * as G from './sign.js';
 import * as SC from './safecheck.js';
 import * as MV from './move.js';
+import * as B from './book.js';
+import * as MS from './messages.js';
+import { BYTECODE as BOOK_CODE } from './quillbook.js';
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
@@ -79,6 +82,8 @@ function route() {
   if (v === 'keys' && h.startsWith('#pass=')) { $('#zk-in').value = location.href; setTimeout(() => { $('#zk-ver').scrollIntoView({ block: 'center' }); $('#zk-check').click(); }, 120); }
   if (v === 'quantum' && h.startsWith('#claim=')) { $('#qv-in').value = location.href; setTimeout(() => { $('#qv-card').scrollIntoView({ block: 'center' }); $('#qv-go').click(); }, 120); }
   if (v === 'notary' && h.startsWith('#tx=')) { $('#nv-tx').value = h.slice(4); setTimeout(() => { $('#nv-card').scrollIntoView({ block: 'start' }); toast('Transaction loaded. Now choose the file to check.'); }, 80); }
+  if (v === 'lookup' && h.startsWith('#q=')) { $('#lk-in').value = decodeURIComponent(h.slice(3)); setTimeout(() => lkRun($('#lk-in').value), 60); }
+  if (v === 'messages' && h.startsWith('#to=')) $('#ms-to').value = decodeURIComponent(h.slice(4));
   if (!document.querySelector(`[data-view="${v}"]`)) v = 'home';
   if (LOCKED_VIEWS.includes(v) && !me) pending = location.pathname;
   show(v, toHold ? () => { $('[data-nav=holders]').classList.add('on'); $('[data-nav=keys]')?.classList.remove('on'); setTimeout(() => $('#h-card').scrollIntoView({ block: 'start' }), 80); } : null);
@@ -98,6 +103,8 @@ function show(v, after) {
   if (v === 'quantum') renderQuantum();
   if (me && v === 'vault') renderVault();
   if (v === 'sign') renderSign();
+  if (v === 'lookup') renderLookup();
+  if (me && v === 'messages') renderMessages();
   if (v === 'check') setTimeout(() => $('#qs-in').focus({ preventScroll: true }), 50);
   if (after) after();
   decView(view);
@@ -650,9 +657,9 @@ $('#qc-go').addEventListener('click', async () => {
     st.textContent = 'Sign the claim message in your wallet. It is not a transaction.';
     const rec = await QT.signWithWallet(me);
     st.textContent = 'Preparing and simulating the record transaction…';
-    const p = await N.prepare(null, QT.dataFor(QT.claimHash(rec)));
+    const p = await B.prepare(B.callNote(B.KIND.claim, QT.claimHash(rec)), { from: QT.parseClaim(rec).wallet });
     if (!p.enough) throw new Error('This wallet needs a little ETH on Robinhood Chain for the network fee.');
-    st.textContent = 'Simulation passed. Confirm in your wallet: 0 ETH to yourself, network fee only.';
+    st.textContent = `Simulation passed · network fee about ${eth(p.cost)} ETH. Confirm in your wallet: a QuillBook record, 0 ETH.`;
     const tx = await N.send(p);
     st.textContent = 'Sent. Waiting for a block…';
     const rc = await N.waitReceipt(tx);
@@ -823,6 +830,160 @@ $('#nv-go').addEventListener('click', async () => {
       ? `<b>Match.</b> This exact file was recorded on ${esc(when(v.time))}, block ${nf(v.block)}, by <span class="mono">${esc(v.by)}</span>.`
       : `<b>No match.</b> ${esc(v.why)}${v.onchain ? `<br><span class="mono">file ${esc(nvHash)}<br>chain ${esc(v.onchain)}</span>` : ''}`;
   } catch (e) { out.classList.add('bad'); out.textContent = e.message; }
+});
+// ---------------- Quantum Lookup (0.12) ----------------
+let bookLive = null;
+async function bookCheck() { if (bookLive !== true) bookLive = await B.deployed().catch(() => null); $('#lk-deploy').classList.toggle('hide', bookLive !== false); return bookLive; }
+function renderLookup() { bookCheck(); setTimeout(() => $('#lk-in').focus({ preventScroll: true }), 50); }
+const txA = (h) => `<a class="ul" href="${esc(B.txLink(h))}" target="_blank" rel="noopener">transaction</a>`;
+const kindLabel = (n) => ({ notary: 'Notary', claim: 'Claim' }[n.name] || 'Record ' + n.kind);
+const noteLi = (n, who) => `<li><span class="grow"><b>${kindLabel(n)}</b> · <span class="mono">${esc(n.hash.slice(0, 16))}…${esc(n.hash.slice(-6))}</span>${who ? ` · by <span class="mono">${esc(B.short(n.by))}</span>` : ''}${n.legacy ? ' · before 0.12' : ''}<br><span class="mono">${esc(when(n.time))} · block ${nf(n.block)}</span></span>${txA(n.tx)}</li>`;
+function keyBlock(k) {
+  return k
+    ? okLi(true, 'Published Quantaquill key', `fingerprint ${k.id} · hash key ${k.hashId} · ${when(k.time)} · block ${nf(k.block)}`) + `<p class="fine">Quantum Messages can be sealed to this key. ${txA(k.tx)}</p>`
+    : okLi(null, 'No Quantaquill key published', 'This address can’t receive Quantum Messages until it publishes one.');
+}
+function lkRender(r) {
+  if (r.type === 'address') {
+    return `<div class="lk-res"><p class="mono note">${esc(r.addr)}</p>${keyBlock(r.key)}
+      <h4>Records</h4>${r.notes.length ? `<ul class="list">${r.notes.map((n) => noteLi(n)).join('')}</ul>` : '<p class="fine">No notary or claim records from this address on QuillBook.</p>'}
+      <h4>Messages</h4><p>${nf(r.received)} received · ${nf(r.sent)} sent. The words are sealed; only who and when are public. ${r.key ? `<a class="ul" href="/messages#to=${esc(r.addr)}">Write to this address</a>` : ''}</p></div>`;
+  }
+  if (r.type === 'hash') {
+    return r.notes.length
+      ? `<div class="lk-res">${okLi(true, `Recorded ${r.notes.length === 1 ? 'once' : r.notes.length + ' times'}`, r.hash)}<ul class="list">${r.notes.map((n) => noteLi(n, true)).join('')}</ul></div>`
+      : `<div class="lk-res">${okLi(null, 'No record of this hash on QuillBook', r.hash)}<p class="fine">Records made before 0.12 don’t show up by hash. If you have the transaction hash, paste that instead.</p></div>`;
+  }
+  const rows = r.records.map((x) => x.type === 'note' ? noteLi(x, true)
+    : x.type === 'key' ? `<li><span class="grow"><b>Key</b> · ${x.valid ? 'fingerprint ' + esc(x.id) : 'proof does not check out'} · <span class="mono">${esc(B.short(x.owner))}</span><br><span class="mono">${esc(when(x.time))} · block ${nf(x.block)}</span></span>${txA(x.tx)}</li>`
+    : `<li><span class="grow"><b>Message</b> · <span class="mono">${esc(B.short(x.from))} → ${esc(B.short(x.to))}</span> · ${nf(x.size)} bytes, sealed<br><span class="mono">${esc(when(x.time))} · block ${nf(x.block)}</span></span>${txA(x.tx)}</li>`).join('');
+  return `<div class="lk-res">${okLi(true, 'Quantaquill record', `sent by ${r.from} · block ${nf(r.block)}`)}<ul class="list">${rows}</ul></div>`;
+}
+async function lkRun(q) {
+  const out = $('#lk-out'); q = String(q || '').trim();
+  if (!q) return toast('Paste an address, a hash or a transaction first.');
+  out.innerHTML = '<p class="mono note">Reading Robinhood Chain…</p>';
+  try {
+    if ((await bookCheck()) === false && !/^0x[0-9a-fA-F]{64}$/.test(q)) { out.innerHTML = okLi(null, 'QuillBook is not deployed yet', 'There are no QuillBook records to look up. Older records still check by transaction hash.'); return; }
+    out.innerHTML = lkRender(await B.lookup(q));
+  } catch (e) { out.innerHTML = okLi(false, 'Could not look that up', e.message); }
+}
+$('#lk-go').addEventListener('click', () => lkRun($('#lk-in').value));
+$('#lk-in').addEventListener('keydown', (e) => { if (e.key === 'Enter') lkRun($('#lk-in').value); });
+dropZone($('#lk-drop'), $('#lk-file'));
+$('#lk-file').addEventListener('change', async (e) => {
+  const f = e.target.files[0]; if (!f) return;
+  $('#lk-name').textContent = `${f.name} · hashing on this device…`;
+  try { const h = await N.hashFile(f); $('#lk-name').textContent = `${f.name} · ${kb(f.size)}`; $('#lk-in').value = h; lkRun(h); }
+  catch (err) { $('#lk-name').textContent = 'Or drop a file to look up its hash'; toast(err.message); }
+});
+// One-time deployment of QuillBook: prepare -> simulate -> you sign. The address is fixed by CREATE2.
+$('#lk-dep').addEventListener('click', async () => {
+  const b = $('#lk-dep'), st = $('#lk-dep-st'); b.disabled = true;
+  try {
+    const eth = globalThis.ethereum, from = await B.account(eth);
+    await B.ensureChain(eth);
+    if (await B.deployed()) { bookLive = true; await bookCheck(); st.textContent = 'QuillBook is already deployed.'; return; }
+    const tx = { from, ...B.deployTx(BOOK_CODE) };
+    st.textContent = 'Simulating the deployment…';
+    const at = await B.rpc('eth_call', [tx, 'latest']);
+    if (String(at).toLowerCase() !== B.BOOK) throw new Error('The simulation did not land at the expected address, so nothing was sent.');
+    const gas = await B.rpc('eth_estimateGas', [tx]), price = await B.rpc('eth_gasPrice', []);
+    const g = (BigInt(gas) * 12n) / 10n, gp = (BigInt(price) * 11n) / 10n + 1n;
+    st.textContent = `Simulation passed: QuillBook lands at ${B.short(B.BOOK)}. Network fee about ${eth_(g * gp)} ETH. Confirm in your wallet.`;
+    const h = await eth.request({ method: 'eth_sendTransaction', params: [{ ...tx, gas: '0x' + g.toString(16), gasPrice: '0x' + gp.toString(16) }] });
+    st.textContent = 'Sent. Waiting for a block…';
+    const rc = await B.wait(h);
+    if (rc.status !== '0x1' || !(await B.deployed())) throw new Error('The deployment did not go through.');
+    bookLive = true; await bookCheck(); toast('QuillBook is live.');
+    st.textContent = 'QuillBook is live at ' + B.BOOK + '.';
+  } catch (e) { st.textContent = e.message || 'Cancelled.'; }
+  finally { b.disabled = false; }
+});
+const eth_ = (wei) => { const n = Number(wei) / 1e18; return n < 1e-6 ? n.toExponential(1) : n.toPrecision(2); };
+
+// ---------------- Quantum Messages (0.13) ----------------
+let msP = null, msTab = 'in', msRows = { in: null, out: null };
+function renderMessages() {
+  if (!me) return;
+  $('#ms-me').textContent = `Your key: ${me.id}`;
+  $('#ms-pub').disabled = me.card.length !== 3200;
+  if (me.card.length !== 3200) $('#ms-pub-st').innerHTML = okLi(false, 'This key is from before 0.7', 'It has no SLH-DSA key, so it can’t be published. Make a new key on the Keys page.');
+}
+$('#ms-text').addEventListener('input', () => { $('#ms-count').textContent = `${nf($('#ms-text').value.length)} / 4,000`; msReset(); });
+$('#ms-to').addEventListener('input', msReset);
+function msReset() { msP = null; $('#ms-sign').classList.add('hide'); $('#ms-sum').innerHTML = ''; }
+$('#ms-pub').addEventListener('click', async () => {
+  if (!me) return nav('/keys');
+  const b = $('#ms-pub'), st = $('#ms-pub-st'); b.disabled = true;
+  st.className = 'nv-out'; st.textContent = 'Connecting your wallet…';
+  try {
+    const from = await B.account();
+    st.textContent = 'Checking what this address has published…';
+    const cur = await B.keyOf(from);
+    if (cur && cur.id === me.id) { st.classList.add('ok'); st.innerHTML = `<b>Already published.</b> ${esc(B.short(from))} has your key, fingerprint ${esc(me.id)}, since ${esc(when(cur.time))}.`; return; }
+    if (cur && !confirm(`${B.short(from)} already published another key (${cur.id}). Publish yours instead? New messages will be sealed to your key; messages already sent stay sealed to the old one.`)) { st.textContent = 'Kept the key that is published.'; return; }
+    st.textContent = 'Preparing and simulating…';
+    const p = await MS.prepareKey(me, { from });
+    if (!p.enough) throw new Error(`This wallet needs a little ETH on Robinhood Chain for the network fee (about ${eth_(p.cost)} ETH).`);
+    st.textContent = `Simulation passed · network fee about ${eth_(p.cost)} ETH. Confirm in your wallet: a QuillBook record, 0 ETH.`;
+    const h = await B.send(p);
+    st.textContent = 'Sent. Waiting for a block…';
+    const rc = await B.wait(h);
+    if (rc.status !== '0x1') throw new Error('The transaction failed on chain.');
+    st.classList.add('ok'); st.innerHTML = `<b>Key published.</b> Anyone can now write to ${esc(B.short(from))}. Fingerprint ${esc(me.id)}. ${txA(h)}`;
+  } catch (e) { st.classList.add('bad'); st.textContent = e.message || 'Cancelled.'; }
+  finally { b.disabled = false; }
+});
+$('#ms-prep').addEventListener('click', async () => {
+  if (!me) return nav('/keys');
+  const b = $('#ms-prep'), st = $('#ms-st'); b.disabled = true; msReset();
+  st.className = 'nv-out'; st.textContent = 'Looking up their key and simulating…';
+  try {
+    msP = await MS.prepareMessage(me, $('#ms-to').value, $('#ms-text').value);
+    $('#ms-sum').innerHTML = `<ul class="mv-sum"><li><span>To</span><b class="mono">${esc(msP.to)}</b></li><li><span>Their key</span><b class="mono">${esc(msP.key.id)}</b></li><li><span>Sealed size</span><b>${nf(msP.size)} bytes</b></li><li><span>Network fee</span><b>about ${eth_(msP.cost)} ETH</b></li></ul><p class="fine">If you know them, compare that fingerprint with the one they gave you. The message is sealed to their key and to yours, so you can read it later.</p>`;
+    if (!msP.enough) throw new Error('This wallet needs a little more ETH on Robinhood Chain for the network fee.');
+    st.textContent = 'Simulation passed. Nothing is sent until you sign.';
+    $('#ms-sign').classList.remove('hide');
+  } catch (e) { st.classList.add('bad'); st.textContent = e.message || 'Cancelled.'; }
+  finally { b.disabled = false; }
+});
+$('#ms-sign').addEventListener('click', async () => {
+  if (!msP) return;
+  const b = $('#ms-sign'), st = $('#ms-st'); b.disabled = true; st.className = 'nv-out';
+  try {
+    const h = await B.send(msP);
+    st.textContent = 'Sent. Waiting for a block…';
+    const rc = await B.wait(h);
+    if (rc.status !== '0x1') throw new Error('The transaction failed on chain.');
+    st.classList.add('ok'); st.innerHTML = `<b>Delivered.</b> Sealed to ${esc(B.short(msP.to))}. ${txA(h)}`;
+    $('#ms-text').value = ''; $('#ms-count').textContent = '0 / 4,000'; msP = null; $('#ms-sign').classList.add('hide'); msRows.out = null;
+  } catch (e) { st.classList.add('bad'); st.textContent = e.message || 'Cancelled.'; }
+  finally { b.disabled = false; }
+});
+function msDraw() {
+  const rows = msRows[msTab], el = $('#ms-list');
+  $('#ms-tab-in').classList.toggle('on', msTab === 'in'); $('#ms-tab-out').classList.toggle('on', msTab === 'out');
+  if (!rows) { el.innerHTML = ''; return; }
+  if (!rows.length) { el.innerHTML = `<p class="fine">${msTab === 'in' ? 'No messages to this address yet.' : 'Nothing sent from this address yet.'}</p>`; return; }
+  el.innerHTML = rows.map((m) => {
+    const head = `<span class="mono">${msTab === 'in' ? 'from ' + esc(B.short(m.from)) : 'to ' + esc(B.short(m.to))} · ${esc(when(m.time))}</span>`;
+    if (!m.open) return `<div class="ms-msg locked">${head}<p>Not sealed to your key.</p></div>`;
+    const sig = msTab === 'out' ? '' : m.keyMatch ? okLi(true, 'Signed with the key the sender published') : m.keyMatch === false ? okLi(false, 'Signed with a key the sender did not publish', 'signer ' + m.signerId) : okLi(null, 'The sender has no published key', 'signer ' + m.signerId);
+    return `<div class="ms-msg">${head}<p class="ms-text">${esc(m.text)}</p>${sig}${txA(m.tx)}</div>`;
+  }).join('');
+}
+$('#ms-tab-in').addEventListener('click', () => { msTab = 'in'; msDraw(); });
+$('#ms-tab-out').addEventListener('click', () => { msTab = 'out'; msDraw(); });
+$('#ms-load').addEventListener('click', async () => {
+  if (!me) return nav('/keys');
+  const b = $('#ms-load'); b.disabled = true; $('#ms-list').innerHTML = '<p class="mono note">Reading and opening your messages…</p>';
+  try {
+    const a = await B.account();
+    const [i, o] = await Promise.all([MS.list(me, a), MS.list(me, a, { sent: true })]);
+    msRows = { in: i, out: o }; msDraw();
+  } catch (e) { $('#ms-list').innerHTML = okLi(false, 'Could not load messages', e.message); }
+  finally { b.disabled = false; }
 });
 // ---------------- quantum vault: sealed files ----------------
 function saveBytes(bytes, name, type) {

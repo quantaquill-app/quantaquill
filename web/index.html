@@ -40,11 +40,14 @@
     <a href="/check" data-nav="check">Safe Check</a>
     <a href="/vault" data-nav="vault">Vault</a>
     <a href="/sign" data-nav="sign">Sign</a>
+    <a href="/lookup" data-nav="lookup">Lookup</a>
+    <a href="/messages" data-nav="messages">Messages</a>
     <a href="/holders" data-nav="holders">Holders</a>
     <div class="more"><button class="more-btn" id="more-btn" type="button" aria-expanded="false" aria-controls="more-menu">More <span aria-hidden="true">▾</span></button>
       <div class="more-menu hide" id="more-menu">
         <a href="/capsule" data-nav="capsule">Capsule</a>
         <a href="/notary" data-nav="notary">Notary</a>
+        <a href="/cli" data-nav="cli">CLI</a>
         <a href="/how" data-nav="how">Lab</a>
         <a href="/security" data-nav="security">Proof</a>
         <a href="/faq" data-nav="faq">Ask</a>
@@ -402,7 +405,7 @@
       </div>
       <div class="card" id="qc-card">
         <h3>2 · Claim a quantum-safe key</h3>
-        <p>Your wallet signs a fixed message (no transaction). Your Quantaquill ML-DSA-65 key signs it too. Then the claim’s SHA-256 goes on chain in a 0 ETH transaction to yourself, simulated first. Network fee only.</p>
+        <p>Your wallet signs a fixed message (no transaction). Your Quantaquill ML-DSA-65 key signs it too. Then the claim’s SHA-256 goes on chain as a QuillBook record, 0 ETH, simulated first. Network fee only.</p>
         <div class="row"><button class="btn" id="qc-go" type="button">Make a claim</button></div>
         <p class="mono note" id="qc-st"></p>
         <div class="cert hide" id="qc-cert">
@@ -543,7 +546,7 @@
 </section>
 <section class="view" data-view="notary">
   <div class="page wrap">
-    <header class="phead"><div class="eb">04 · Notary</div><h2 class="pt">Prove a file <em>existed today.</em></h2><p class="plede">Hash a file in this browser and write only the hash to Robinhood Chain. The block time becomes your timestamp. The file never leaves your device, and anyone can check it later with the file and the transaction.</p><ul class="ppoints"><li><b>File stays here</b><span>SHA-256 is computed in your browser. Only 32 bytes go on chain.</span></li><li><b>No contract</b><span>A zero-value transaction to yourself. Nothing to approve.</span></li><li><b>Anyone can check</b><span>The file plus the transaction hash. No account, no server of ours.</span></li></ul></header>
+    <header class="phead"><div class="eb">04 · Notary</div><h2 class="pt">Prove a file <em>existed today.</em></h2><p class="plede">Hash a file in this browser and write only the hash to Robinhood Chain. The block time becomes your timestamp. The file never leaves your device, and anyone can check it later with the file and the transaction.</p><ul class="ppoints"><li><b>File stays here</b><span>SHA-256 is computed in your browser. Only 32 bytes go on chain.</span></li><li><b>Nothing to approve</b><span>A 0 ETH QuillBook record. No tokens, no allowance.</span></li><li><b>Anyone can check</b><span>The file plus the transaction hash. No account, no server of ours.</span></li></ul></header>
     <div class="grid2">
       <div class="card">
         <h3>Record a file</h3>
@@ -576,6 +579,108 @@
   </div>
 </section>
 
+<section class="view" data-view="lookup">
+  <div class="page wrap">
+    <header class="phead"><div class="eb">Quantum Lookup · 0.12</div><h2 class="pt">Look up any address <em>or file.</em></h2><p class="plede">Paste a 0x address, a file hash or a transaction hash. See the Quantaquill key an address published, its notary and claim records and how many messages it sent and received, read straight from Robinhood Chain. Or drop a file: it is hashed in this browser and looked up by its hash. Nothing is uploaded and nothing is signed.</p><ul class="ppoints"><li><b>By address</b><span>Published key, notary and claim records, messages in and out.</span></li><li><b>By file or hash</b><span>Who recorded this exact file, and when.</span></li><li><b>Straight from the chain</b><span>Public RPC only. No account, no server of ours.</span></li></ul></header>
+    <div class="card hide" id="lk-deploy">
+      <h3>QuillBook is not on Robinhood Chain yet</h3>
+      <p>Lookup, Messages and new Notary and Claim records are written to QuillBook, a small contract that only records events. It holds no funds and has no owner, admin or token. It has to be deployed once. Anyone can do it, through the standard CREATE2 deployer, and it always lands at <span class="mono">0x9493e1b2…6c89</span>.</p>
+      <div class="row wrapr"><button class="btn" id="lk-dep" type="button">Deploy QuillBook</button></div>
+      <p class="mono note" id="lk-dep-st"></p>
+    </div>
+    <div class="card" id="lk-card">
+      <h3>Look up</h3>
+      <div class="row wrapr"><input id="lk-in" class="grow mono" placeholder="0x address, file hash or transaction hash" spellcheck="false" autocomplete="off"><button class="btn" id="lk-go" type="button">Look up</button></div>
+      <label class="drop" id="lk-drop"><input type="file" id="lk-file"><span id="lk-name">Or drop a file to look up its hash</span></label>
+      <div id="lk-out" aria-live="polite"></div>
+    </div>
+    <div class="grid2">
+      <div class="card">
+        <h3>What is on record</h3>
+        <p><b>Keys.</b> A Quantaquill key card (X-Wing, ML-DSA-65 and SLH-DSA public keys) published from an address, with an ML-DSA-65 proof that binds it to that address. This is what Quantum Messages encrypts to.</p>
+        <p><b>Notary.</b> The SHA-256 of a file, recorded from the Notary page. Only the hash, never the file.</p>
+        <p><b>Claims.</b> The SHA-256 of a post-quantum claim that links a wallet to its ML-DSA-65 key. The claim itself travels as a link.</p>
+        <p><b>Messages.</b> Who wrote to whom and when. Never the words: those are sealed to the recipient’s key.</p>
+      </div>
+      <div class="card">
+        <h3>Honest limits</h3>
+        <p>Lookup finds records written to QuillBook, from 0.12 on. Notary and claim records made with 0.4 to 0.11 were plain transactions to yourself: they still check here by transaction hash, but they don’t show up by address or by file.</p>
+        <p>A record shows that an address wrote it, at that block. It does not say who owns the address. A published key proves the address chose that key; compare its fingerprint with the person once.</p>
+        <p class="fine">Reads use eth_getLogs on the public Robinhood Chain RPC (rpc.mainnet.chain.robinhood.com). The contract source is in the repository under contracts/.</p>
+      </div>
+    </div>
+  </div>
+</section>
+<section class="view" data-view="messages">
+  <div class="page wrap">
+    <header class="phead"><div class="eb">Quantum Messages · 0.13</div><h2 class="pt">Write to any 0x address. <em>Only they can read it.</em></h2><p class="plede">Publish your Quantaquill key once. Then anyone can write to your address: the message is sealed in their browser to your key with X-Wing (ML-KEM-768 + X25519), signed with ML-DSA-65, and only the ciphertext goes on Robinhood Chain. You read it here, with your key.</p><ul class="ppoints"><li><b>1 · Publish your key</b><span>Once per address. Lookup finds it from then on.</span></li><li><b>2 · Write</b><span>Sealed here to their key and to yours. Simulated, then you sign.</span></li><li><b>3 · Read</b><span>Your inbox, opened in this browser. Nobody else can.</span></li></ul></header>
+    <div class="gate card">
+      <h3>Messages need your key</h3>
+      <p>Your Quantaquill key seals and opens messages. It never leaves this device. Checking whether an address has a key does not need one: use <a class="ul" href="/lookup">Lookup</a>.</p>
+      <div class="row"><a class="btn" href="/keys" data-gate>Create or unlock your key</a></div>
+    </div>
+    <div class="app-area hide">
+      <div class="grid2">
+        <div class="card" id="ms-pub-card">
+          <h3>1 · Publish your key</h3>
+          <p>Your key card goes on chain from the wallet you connect, with an ML-DSA-65 proof that binds it to that address. It is public by design: it is how people encrypt to you. Network fee only.</p>
+          <p class="mono note" id="ms-me"></p>
+          <div class="row wrapr"><button class="btn" id="ms-pub" type="button">Publish my key</button></div>
+          <div class="nv-out" id="ms-pub-st" aria-live="polite"></div>
+        </div>
+        <div class="card" id="ms-w-card">
+          <h3>2 · Write</h3>
+          <label class="f"><span>To (a 0x address that published its key)</span><input id="ms-to" class="mono" placeholder="0x…" spellcheck="false" autocomplete="off"></label>
+          <label class="f"><span>Message <span class="mono" id="ms-count">0 / 4,000</span></span><textarea id="ms-text" rows="5" maxlength="4000" placeholder="Only the person holding their key can read this."></textarea></label>
+          <div class="row wrapr"><button class="btn" id="ms-prep" type="button">Prepare and simulate</button></div>
+          <div id="ms-sum" aria-live="polite"></div>
+          <div class="row wrapr"><button class="btn hide" id="ms-sign" type="button">Sign in your wallet</button></div>
+          <div class="nv-out" id="ms-st" aria-live="polite"></div>
+        </div>
+      </div>
+      <div class="card" id="ms-in-card">
+        <div class="mv-head"><h3>3 · Your messages</h3><div class="row"><button class="btn ghost small on" id="ms-tab-in" type="button">Received</button><button class="btn ghost small" id="ms-tab-out" type="button">Sent</button></div></div>
+        <p>Connect the wallet whose address published your key. Messages to it are read from the chain and opened here with your key.</p>
+        <div class="row wrapr"><button class="btn" id="ms-load" type="button">Load my messages</button></div>
+        <div id="ms-list" aria-live="polite"></div>
+      </div>
+      <div class="card">
+        <p class="fine">Honest note: the words are post-quantum encrypted and only the recipient (and you, the sender) can open them. Who wrote to whom, when, and the size are public on chain. Each message shows whether it was signed with the key the sender published. A wallet still signs the transaction with ECDSA, which is not quantum-safe; the message itself does not rely on it. Messages up to 4,000 characters.</p>
+      </div>
+    </div>
+  </div>
+</section>
+<section class="view" data-view="cli">
+  <div class="page wrap">
+    <header class="phead"><div class="eb">Quantum CLI · 0.14</div><h2 class="pt">The same tools, <em>from your terminal.</em></h2><p class="plede">One file, run with Node.js. Sign and verify .qqs files, seal and open .qqf files, look up any address, hash or transaction, and read your Quantum Messages. Your key stays in a file on your machine, locked with your passphrase. The CLI never touches a wallet key and never sends a transaction.</p><ul class="ppoints"><li><b>One file</b><span>quill.mjs, no install step. Node.js 20 or later.</span></li><li><b>Same formats</b><span>.qqs and .qqf files work in the browser and the terminal.</span></li><li><b>Read-only on chain</b><span>Lookup and inbox read the public RPC. Writes stay in your wallet.</span></li></ul></header>
+    <div class="grid2">
+      <div class="card">
+        <h3>Get it</h3>
+        <ol class="cli-steps">
+          <li>Install Node.js 20 or later.</li>
+          <li>Download <a class="ul" href="/quill.mjs" download>quill.mjs</a>. Its SHA-256 is listed in <a class="ul" href="/build.json">build.json</a>, and you can build it yourself from the repository.</li>
+          <li>Run <span class="mono">node quill.mjs help</span>.</li>
+          <li>Make a key with <span class="mono">node quill.mjs key new</span>, or bring the one from this site with <span class="mono">key import</span> and your recovery code.</li>
+        </ol>
+      </div>
+      <div class="card">
+        <h3>Commands</h3>
+<pre class="mono cli">quill key new | import | show
+quill sign &lt;file&gt;              → file.qqs
+quill verify &lt;file&gt; [sig.qqs]
+quill seal &lt;file&gt; --to &lt;0x…&gt;   → file.qqf
+quill open &lt;file.qqf&gt;
+quill hash &lt;file&gt;
+quill lookup &lt;0x… | hash | tx | file&gt;
+quill inbox &lt;0x…&gt; [--sent]
+quill notary &lt;file&gt; &lt;tx&gt;</pre>
+      </div>
+    </div>
+    <div class="card">
+      <p class="fine">The key file is ~/.quantaquill/key.json: your seed, encrypted with AES-256-GCM under a key stretched from your passphrase with scrypt, the same as in this browser. Set QUILL_KEY to use another file. <span class="mono">--to</span> takes an address that published its key, or a key card. Lookup and inbox read the public Robinhood Chain RPC; nothing is sent anywhere else.</p>
+    </div>
+  </div>
+</section>
 <section class="view" data-view="how">
   <div class="page wrap">
     <header class="phead"><div class="eb">Lab</div><h2 class="pt">Four steps. <em>No server in the middle.</em></h2><p class="plede">Quantaquill is a web page that does everything inside your browser: it makes your key, runs the AI, seals and opens every envelope. Here is the whole journey of one message.</p></header>
@@ -693,7 +798,9 @@
       <details open><summary>What does quantum-safe actually mean here?</summary><p>Today’s chats and wallets mostly rely on elliptic-curve or RSA keys. A large quantum computer running Shor’s algorithm could break those. Quantaquill uses post-quantum encryption: it wraps every message with ML-KEM-768, a lattice-based scheme standardised by NIST in FIPS 203 for which no efficient quantum attack is known, combined with X25519 for today’s security.</p></details>
       <details><summary>What is the ZK holder pass?</summary><p>A pass link that proves its maker held at least 1,000,000 QUILL, without showing which wallet. You register once by sending 0 QUILL to a pass key made from your wallet signature; then your browser makes a zero-knowledge proof that your key is in the holder group. Anyone can check a pass against the chain.</p></details>
       <details><summary>What is a sealed tip?</summary><p>QUILL sent with a private note. The transfer is a normal token transfer you sign in your wallet; the note and the proof of the transfer are sealed so only your contact can read them, and opening the link checks the transfer on chain.</p></details>
-      <details><summary>What does the Notary do?</summary><p>It proves a file existed at a point in time. The file is hashed in your browser with SHA-256 and only that 32-byte hash is written to Robinhood Chain, in a zero-value transaction to your own address. The file never leaves your device. Anyone can check it later with the file and the transaction hash.</p></details>
+      <details><summary>What is QuillBook?</summary><p>A small contract on Robinhood Chain that only records events: published keys, notary and claim hashes, and sealed messages. It holds no funds, keeps no storage and has no owner, admin or token, so nobody can change or stop it. It was deployed through the standard CREATE2 deployer, so its address, 0x9493e1b2c605d91bc9c5c58ccbd4c60f78db6c89, follows from its code. The source is in the repository under contracts/.</p></details>
+      <details><summary>What can other people see in Quantum Messages?</summary><p>That an address wrote to another address, when, and how large the sealed message is. Not the words: they are encrypted in the sender’s browser with X-Wing (ML-KEM-768 + X25519) and AES-256-GCM, to the recipient’s published key and the sender’s own. A message stays on chain for good, so treat it like a letter you can’t take back.</p></details>
+      <details><summary>What does the Notary do?</summary><p>It proves a file existed at a point in time. The file is hashed in your browser with SHA-256 and only that 32-byte hash is written to Robinhood Chain, as a QuillBook record (0 ETH, network fee only). The file never leaves your device. Anyone can check it later with the file and the transaction hash, or find it from 0.12 on with Quantum Lookup by address or by file.</p></details>
       <details><summary>What is the Quantum Signer?</summary><p>A way to sign any file without encrypting it. Quantaquill hashes the file with SHA3-256 and signs that, with your ML-DSA-65 key and your SLH-DSA key. You get a small .qqs file to send next to the original. Anyone can drop both on the <a class="ul" href="/sign">Sign</a> page to check them, with no key and no account. Change one byte of the file and the check fails.</p></details>
       <details><summary>What is the Quantum Safe Check?</summary><p>A read-only check of whether a wallet’s public key is already on a public chain. Paste up to 10 addresses on the <a class="ul" href="/check">Safe Check</a> page. For 0x addresses it reads the transaction count and code on Ethereum, Base, Arbitrum, Optimism and Robinhood Chain; for Bitcoin it reads whether coins were ever spent from the address, and knows that Taproot addresses carry the key in the address itself. No wallet connect and nothing to sign.</p></details>
       <details><summary>What is SLH-DSA?</summary><p>A signature scheme standardised by NIST as FIPS 205. Its security rests only on hash functions (here SHA-256), not on lattices or curves, so it is a second, independent kind of quantum-safe signature next to ML-DSA-65. Quantaquill uses the SLH-DSA-SHA2-128f parameter set: signatures are 17,088 bytes and take well under a second to make. Your SLH-DSA key comes from the same 32-byte key as everything else, and its public half is now part of your key card.</p></details>
@@ -759,7 +866,7 @@
 
 <footer class="foot wrap">
   <div class="fcol"><span class="brand small">Quantaquill</span><p>Private AI. Quantum-safe. Runs in your browser with no accounts and no servers holding your data.</p><div class="mono net" id="net">Page lock on · your data sent: 0 B</div></div>
-  <div class="fcol"><h5>Use it</h5><a href="/ai">Private AI</a><a href="/notebook">Journal</a><a href="/rooms">Whisper</a><a href="/capsule">Capsule</a><a href="/notary">Notary</a><a href="/quantum">Post-quantum</a><a href="/check">Quantum Safe Check</a><a href="/vault">Quantum Vault</a><a href="/sign">Quantum Signer</a><a href="/keys">Keys</a><a href="/holders">Holder perks</a></div>
+  <div class="fcol"><h5>Use it</h5><a href="/ai">Private AI</a><a href="/notebook">Journal</a><a href="/rooms">Whisper</a><a href="/capsule">Capsule</a><a href="/notary">Notary</a><a href="/lookup">Quantum Lookup</a><a href="/messages">Quantum Messages</a><a href="/cli">Quantum CLI</a><a href="/quantum">Post-quantum</a><a href="/check">Quantum Safe Check</a><a href="/vault">Quantum Vault</a><a href="/sign">Quantum Signer</a><a href="/keys">Keys</a><a href="/holders">Holder perks</a></div>
   <div class="fcol"><h5>Check it</h5><a href="/how">Lab</a><a href="/security">Proof</a><a href="/faq">Ask</a><a href="/bench">Speed</a></div>
   <div class="fcol"><h5>Follow</h5><a href="https://ponsfamily.com/launchpad/0x311b566423288605b008b82f6c307bb3e57d7537" target="_blank" rel="noopener">QUILL on Pons</a><a href="https://x.com/quantaquill_app" target="_blank" rel="me noopener">X @quantaquill_app</a><a href="https://github.com/quantaquill-app/quantaquill" target="_blank" rel="me noopener">GitHub</a></div>
   <div class="fcol"><h5>Inside</h5><span class="mono">ML-KEM-768 + X25519</span><span class="mono">ML-DSA-65</span><span class="mono">AES-256-GCM · SHA3-256</span><span class="mono">On-device Qwen2.5</span></div>
