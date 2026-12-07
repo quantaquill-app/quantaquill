@@ -604,3 +604,6 @@ b.warn{color:#c98a1b}
 pre.cli{white-space:pre;overflow-x:auto;background:var(--ink);color:var(--paper);padding:16px 18px;font-size:13.5px;line-height:1.7;margin-top:8px}
 ol.cli-steps{padding-left:22px;list-style:decimal}ol.cli-steps li{margin:8px 0}ol.cli-steps .mono{overflow-wrap:anywhere}
 .grid2>.card{min-width:0}
+
+.agbar{height:8px;background:#e6e0d3;margin:10px 0 4px;position:relative;overflow:hidden}.agbar i{position:absolute;inset:0 auto 0 0;background:var(--red)}.agbar.done i{background:#151412}
+.ag{border-top:1.5px solid var(--line);padding-top:14px;margin-top:16px}.ag h4{margin:0;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}.ag h4 .chip{font:12px SplineMono}

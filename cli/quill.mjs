@@ -12,8 +12,9 @@ import * as F from '../src/files.js';
 import * as B from '../src/book.js';
 import * as MS from '../src/messages.js';
 import * as CS from '../src/cosign.js';
+import * as AG from '../src/agreements.js';
 
-export const VERSION = '0.17.0';
+export const VERSION = '0.18.0';
 const KEYFILE = process.env.QUILL_KEY || path.join(os.homedir(), '.quantaquill', 'key.json');
 const out = (s = '') => process.stdout.write(s + '\n');
 const fail = (s) => { process.stderr.write('quill: ' + s + '\n'); process.exit(1); };
@@ -35,6 +36,7 @@ const HELP = `Quantaquill CLI ${VERSION}: quantum-safe tools from your terminal.
   quill lookup <0x…|hash|tx|file>  Quantum Lookup on Robinhood Chain
   quill history <0x…>              key history: published, rotated, revoked
   quill cosigners <file|hash>      who co-signed a file on QuillBook
+  quill agreement <file|hash>      agreements for a file: who must sign, who has
   quill inbox <0x…> [--sent]       read your Quantum Messages (and receipts)
   quill notary <file> <tx>         check a file against its notary record
 
@@ -112,13 +114,13 @@ function printLookup(r) {
       : k.revoked ? `key      ${k.id} · REVOKED ${when(k.revoked.time)}${k.revoked.signed ? ' (signed by the key)' : ' (by the wallet only)'}`
       : `key      ${k.id} · hash key ${k.hashId} · ${when(k.time)}${n > 1 ? ` · ${linkWord[k.linked]}` : ''}`);
     if (n > 1) out(`history  ${n} keys · see: quill history ${r.addr}`);
-    out(`messages ${r.received} received · ${r.sent} sent${r.cosigned ? ` · ${r.cosigned} co-signed` : ''}${r.receiptsGiven ? ` · ${r.receiptsGiven} receipts given` : ''}`);
+    out(`messages ${r.received} received · ${r.sent} sent${r.cosigned ? ` · ${r.cosigned} co-signed` : ''}${r.receiptsGiven ? ` · ${r.receiptsGiven} receipts given` : ''}${r.agreements ? ` · ${r.agreements} agreements made` : ''}`);
     out(r.notes.length ? 'records\n' + r.notes.map(note).join('\n') : 'records  none on QuillBook');
   } else if (r.type === 'hash') {
     out(r.notes.length ? `${r.hash}\nrecorded ${r.notes.length}×\n` + r.notes.map(note).join('\n') : `${r.hash}\nno record of this hash on QuillBook (records before 0.12 show up by transaction hash only)`);
   } else {
     out(`transaction ${r.tx} · from ${r.from} · block ${r.block}`);
-    for (const x of r.records) out(x.type === 'note' ? note(x) : x.type === 'cosign' ? `  cosign  ${x.from} · file ${CS.readCosign(x.box)?.hash || '?'}` : x.type === 'receipt' ? `  receipt ${x.from} → ${x.to} · ${MS.readReceipt(x.box)?.status || '?'} · for ${MS.readReceipt(x.box)?.tx || '?'}` : x.type === 'rotate' ? `  rotate  ${x.owner} · old key signs over to a new one` : x.type === 'revoke' ? `  revoke  ${x.owner} · ${x.signed ? 'signed by the key' : 'by the wallet only'}` : x.type === 'key' ? `  key     ${x.valid ? x.id : 'proof does not check out'} · ${x.owner}` : `  message ${x.from} → ${x.to} · ${x.size} bytes, sealed`);
+    for (const x of r.records) out(x.type === 'note' ? note(x) : x.type === 'cosign' ? `  cosign  ${x.from} · file ${CS.readCosign(x.box)?.hash || '?'}` : x.type === 'agreement' ? `  agreement ${x.from} · ${AG.readAgreement(x.box)?.signers.length || '?'} signers · file ${AG.readAgreement(x.box)?.hash || '?'}` : x.type === 'receipt' ? `  receipt ${x.from} → ${x.to} · ${MS.readReceipt(x.box)?.status || '?'} · for ${MS.readReceipt(x.box)?.tx || '?'}` : x.type === 'rotate' ? `  rotate  ${x.owner} · old key signs over to a new one` : x.type === 'revoke' ? `  revoke  ${x.owner} · ${x.signed ? 'signed by the key' : 'by the wallet only'}` : x.type === 'key' ? `  key     ${x.valid ? x.id : 'proof does not check out'} · ${x.owner}` : `  message ${x.from} → ${x.to} · ${x.size} bytes, sealed`);
   }
 }
 
@@ -175,7 +177,7 @@ export async function main(argv) {
       const query = fs.existsSync(q) && !B.isAddr(q) && !B.isHash(q) ? sha256(fs.readFileSync(q)) : q;
       try {
         const r = await B.lookup(query); printLookup(r);
-        if (r.type === 'hash') { const c = await CS.signers(r.hash).catch(() => null); if (c && c.rows.length) out(`co-signed by ${c.valid} · see: quill cosigners ${r.hash}`); }
+        if (r.type === 'hash') { const c = await CS.signers(r.hash).catch(() => null); if (c && c.rows.length) out(`co-signed by ${c.valid} · see: quill cosigners ${r.hash}`); const g = await AG.agreements(r.hash).catch(() => null); if (g && g.agreements.length) out(`${g.agreements.length} agreement${g.agreements.length > 1 ? 's' : ''} · see: quill agreement ${r.hash}`); }
       } catch (e) { fail(e.message); } return;
     }
     case 'history': {
@@ -200,6 +202,21 @@ export async function main(argv) {
       out(`co-signed by ${c.valid} signer${c.valid === 1 ? '' : 's'} (ML-DSA-65, checked against each key history)`);
       const lab = { current: '✓ current key', earlier: '✓ earlier key, before a rotation', revoked: '✗ signed after the key was revoked' };
       for (const r of c.rows) out(`  ${r.by} · ${r.status ? lab[r.status] : '✗ matches no key this address published'}${r.again ? ' · again' : ''}${r.keyId ? ' · ' + r.keyId : ''}\n    ${when(r.time)} · block ${r.block} · ${B.txLink(r.tx)}`);
+      return;
+    }
+    case 'agreement': case 'agreements': {
+      const q = o._[0]; if (!q) fail('quill agreement <file | SHA-256 hash>');
+      const h = B.isHash(q) && !fs.existsSync(q) ? q : sha256(read(q));
+      let g; try { g = await AG.agreements(h); } catch (e) { fail(e.message); }
+      out(`file ${g.hash}`);
+      if (!g.agreements.length) return out(`no agreement on QuillBook${g.cosign.valid ? ` · co-signed by ${g.cosign.valid}, see: quill cosigners ${g.hash}` : ''}`);
+      g.agreements.forEach((a, i) => {
+        if (!a.valid) return out(`${i + 1}. ✗ does not check out · set by ${a.by} · ${a.creatorStatus === 'revoked' ? 'made after the key was revoked' : 'list changed, or no key of theirs made it'}\n   ${B.txLink(a.tx)}`);
+        out(`${i + 1}. ${a.complete ? '✓ COMPLETE' : `${a.done} of ${a.total} signed`} · set by ${a.by} · ${a.creatorStatus === 'earlier' ? 'earlier key' : 'current key'} ${a.keyId}`);
+        out(`   ${when(a.time)} · block ${a.block} · ${B.txLink(a.tx)}`);
+        for (const x of a.required) out(`   ${x.cosign ? '✓' : '·'} ${x.addr}${x.cosign ? ` · signed ${when(x.cosign.time)}` : ' · waiting'}`);
+        if (a.others.length) out(`   also signed, not on the list: ${a.others.map((r) => r.by).join(', ')}`);
+      });
       return;
     }
     case 'inbox': {

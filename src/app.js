@@ -14,6 +14,7 @@ import * as MV from './move.js';
 import * as B from './book.js';
 import * as MS from './messages.js';
 import * as CS from './cosign.js';
+import * as AG from './agreements.js';
 import { BYTECODE as BOOK_CODE } from './quillbook.js';
 
 const $ = (s) => document.querySelector(s);
@@ -869,14 +870,26 @@ function cosignBlock(c) {
   const rows = c.rows.map((x) => `<li><span class="grow"><b class="mono">${esc(B.short(x.by))}</b> · ${esc(x.status ? csLabel[x.status] : '✗ the signature matches no key this address published')}${x.again ? ' · signed again' : ''}${x.keyId ? ` · key <span class="mono">${esc(x.keyId)}</span>` : ''}<br><span class="mono">${esc(when(x.time))} · block ${nf(x.block)}</span></span>${txA(x.tx)}</li>`).join('');
   return `${okLi(c.valid ? true : false, `Co-signed by ${c.valid} ${c.valid === 1 ? 'signer' : 'signers'}`, 'ML-DSA-65 · checked against each signer’s key history')}<ul class="list">${rows}</ul>`;
 }
+const agMade = { current: 'made with their current key', earlier: 'made with an earlier key of theirs, before they rotated' };
+function agreementBlock(s, mine = null) {
+  return s.agreements.map((a, i) => {
+    const head = !a.valid
+      ? okLi(false, `Agreement ${i + 1} does not check out`, a.creatorStatus === 'revoked' ? 'made after the creator’s key was revoked' : 'the list was changed, or the signature matches no key this address published')
+      : okLi(a.complete ? true : null, a.complete ? `Agreement ${i + 1} · Complete` : `Agreement ${i + 1} · ${a.done} of ${a.total} signed`, `set by ${B.short(a.by)} · ${agMade[a.creatorStatus]} · key ${a.keyId}`);
+    const bar = a.valid ? `<div class="agbar${a.complete ? ' done' : ''}" role="img" aria-label="${a.done} of ${a.total} signed"><i style="width:${Math.round((a.done / a.total) * 100)}%"></i></div>` : '';
+    const rows = a.required.map((x) => `<li><span class="grow"><b class="mono">${esc(B.short(x.addr))}</b>${mine && x.addr === mine ? ' · you' : ''} · ${x.cosign ? `✓ signed${x.cosign.status === 'earlier' ? ' with an earlier key' : ''} · ${esc(when(x.cosign.time))}` : 'waiting'}</span>${x.cosign ? txA(x.cosign.tx) : ''}</li>`).join('');
+    const others = a.valid && a.others.length ? `<p class="fine">Also signed, not on this list: ${a.others.map((r) => `<span class="mono">${esc(B.short(r.by))}</span>`).join(', ')}.</p>` : '';
+    return `<div class="ag">${head}${bar}${a.valid ? `<ul class="list">${rows}</ul>` : ''}${others}<p class="fine mono">${esc(when(a.time))} · block ${nf(a.block)} ${txA(a.tx)}</p></div>`;
+  }).join('');
+}
 function lkRender(r) {
   if (r.type === 'address') {
     return `<div class="lk-res"><p class="mono note">${esc(r.addr)}</p>${keyBlock(r.key)}
       <h4>Records</h4>${r.notes.length ? `<ul class="list">${r.notes.map((n) => noteLi(n)).join('')}</ul>` : '<p class="fine">No notary or claim records from this address on QuillBook.</p>'}
-      <h4>Messages</h4><p>${nf(r.received)} received · ${nf(r.sent)} sent${r.cosigned ? ` · ${nf(r.cosigned)} file${r.cosigned > 1 ? 's' : ''} co-signed` : ''}${r.receiptsGiven ? ` · ${nf(r.receiptsGiven)} receipt${r.receiptsGiven > 1 ? 's' : ''} given` : ''}. The words are sealed; only who and when are public. ${r.key ? `<a class="ul" href="/messages#to=${esc(r.addr)}">Write to this address</a>` : ''}</p></div>`;
+      <h4>Messages</h4><p>${nf(r.received)} received · ${nf(r.sent)} sent${r.cosigned ? ` · ${nf(r.cosigned)} file${r.cosigned > 1 ? 's' : ''} co-signed` : ''}${r.receiptsGiven ? ` · ${nf(r.receiptsGiven)} receipt${r.receiptsGiven > 1 ? 's' : ''} given` : ''}${r.agreements ? ` · ${nf(r.agreements)} agreement${r.agreements > 1 ? 's' : ''} made` : ''}. The words are sealed; only who and when are public. ${r.key ? `<a class="ul" href="/messages#to=${esc(r.addr)}">Write to this address</a>` : ''}</p></div>`;
   }
   if (r.type === 'hash') {
-    const cs = r.cosign && r.cosign.rows.length ? cosignBlock(r.cosign) : '';
+    const cs = (r.agree && r.agree.agreements.length ? agreementBlock(r.agree) : '') + (r.cosign && r.cosign.rows.length ? cosignBlock(r.cosign) : '');
     if (!r.notes.length && cs) return `<div class="lk-res"><p class="mono note">${esc(r.hash)}</p>${cs}</div>`;
     return r.notes.length
       ? `<div class="lk-res">${okLi(true, `Recorded ${r.notes.length === 1 ? 'once' : r.notes.length + ' times'}`, r.hash)}<ul class="list">${r.notes.map((n) => noteLi(n, true)).join('')}</ul>${cs}</div>`
@@ -887,6 +900,7 @@ function lkRender(r) {
     : x.type === 'revoke' ? `<li><span class="grow"><b>Key revoked</b> · <span class="mono">${esc(B.short(x.owner))}</span> · ${x.signed ? 'signed by the key' : 'by the wallet only'}<br><span class="mono">${esc(when(x.time))} · block ${nf(x.block)}</span></span>${txA(x.tx)}</li>`
     : x.type === 'key' ? `<li><span class="grow"><b>Key</b> · ${x.valid ? 'fingerprint ' + esc(x.id) : 'proof does not check out'} · <span class="mono">${esc(B.short(x.owner))}</span><br><span class="mono">${esc(when(x.time))} · block ${nf(x.block)}</span></span>${txA(x.tx)}</li>`
     : x.type === 'cosign' ? `<li><span class="grow"><b>Co-sign</b> · by <span class="mono">${esc(B.short(x.from))}</span>${x.hash ? ` · file <a class="ul mono" href="/lookup#q=${esc(x.hash)}">${esc(x.hash.slice(0, 16))}…</a>` : ''}<br><span class="mono">${esc(when(x.time))} · block ${nf(x.block)}</span></span>${txA(x.tx)}</li>`
+    : x.type === 'agreement' ? `<li><span class="grow"><b>Agreement</b> · set by <span class="mono">${esc(B.short(x.from))}</span>${x.a ? ` · ${x.a.signers.length} signer${x.a.signers.length > 1 ? 's' : ''} · file <a class="ul mono" href="/lookup#q=${esc(x.a.hash)}">${esc(x.a.hash.slice(0, 16))}…</a>` : ''}<br><span class="mono">${esc(when(x.time))} · block ${nf(x.block)}</span></span>${txA(x.tx)}</li>`
     : x.type === 'receipt' ? `<li><span class="grow"><b>Receipt</b>${x.r ? ' · ' + esc(x.r.status) : ''} · <span class="mono">${esc(B.short(x.from))} → ${esc(B.short(x.to))}</span>${x.r ? ` · for message <a class="ul mono" href="/lookup#q=${esc(x.r.tx)}">${esc(x.r.tx.slice(0, 12))}…</a>` : ''}<br><span class="mono">${esc(when(x.time))} · block ${nf(x.block)}</span></span>${txA(x.tx)}</li>`
     : `<li><span class="grow"><b>Message</b> · <span class="mono">${esc(B.short(x.from))} → ${esc(B.short(x.to))}</span> · ${nf(x.size)} bytes, sealed<br><span class="mono">${esc(when(x.time))} · block ${nf(x.block)}</span>${(x.receipts || []).map((c) => `<br>${c.valid ? '✓' : '✗'} receipt: ${esc(c.status)} · ${c.valid ? 'signed by the recipient’s ' + esc(c.key) + ' key' : 'does not check out'} · ${esc(when(c.time))}`).join('')}</span>${txA(x.tx)}</li>`).join('');
   return `<div class="lk-res">${okLi(true, 'Quantaquill record', `sent by ${r.from} · block ${nf(r.block)}`)}<ul class="list">${rows}</ul></div>`;
@@ -898,11 +912,12 @@ async function lkRun(q) {
   try {
     if ((await bookCheck()) === false && !/^0x[0-9a-fA-F]{64}$/.test(q)) { out.innerHTML = okLi(null, 'QuillBook is not deployed yet', 'There are no QuillBook records to look up. Older records still check by transaction hash.'); return; }
     const r = await B.lookup(q);
-    if (r.type === 'hash') r.cosign = await CS.signers(r.hash).catch(() => null);
+    if (r.type === 'hash') { r.agree = await AG.agreements(r.hash).catch(() => null); r.cosign = r.agree ? r.agree.cosign : await CS.signers(r.hash).catch(() => null); }
     if (r.type === 'tx') for (const x of r.records) {
       if (x.type === 'message') x.receipts = await MS.receiptsFor(x).catch(() => []);
       if (x.type === 'cosign') x.hash = CS.readCosign(x.box)?.hash;
       if (x.type === 'receipt') x.r = MS.readReceipt(x.box);
+      if (x.type === 'agreement') x.a = AG.readAgreement(x.box);
     }
     out.innerHTML = lkRender(r);
   } catch (e) { out.innerHTML = okLi(false, 'Could not look that up', e.message); }
@@ -1129,6 +1144,53 @@ $('#cs-go').addEventListener('click', async () => {
     const h = await sendStep(p, st, '');
     st.classList.add('ok'); st.innerHTML = `<b>Co-signed.</b> ${esc(B.short(p.owner))} signed this file with key ${esc(me.id)}. ${txA(h)}`;
     csShow();
+  } catch (e) { st.classList.add('bad'); st.textContent = e.message || 'Cancelled.'; }
+  finally { b.disabled = false; }
+});
+// ---------------- Quantum Agreements (0.18) ----------------
+let agHash = null, agMe = null;
+dropZone($('#ag-drop'), $('#ag-file'));
+async function agShow() {
+  const out = $('#ag-out'); if (!agHash) { out.innerHTML = ''; return; }
+  out.innerHTML = '<p class="mono note">Reading agreements from Robinhood Chain…</p>';
+  try {
+    const s = await AG.agreements(agHash);
+    out.innerHTML = s.agreements.length ? agreementBlock(s, agMe) : okLi(null, 'No agreement for this file yet', s.cosign.valid ? `Co-signed by ${s.cosign.valid} so far, with no signer list. Add the signers and create one.` : 'List the signers and create one, then send the file and the check link to them.');
+  } catch (e) { out.innerHTML = okLi(false, 'Could not read agreements', e.message); }
+}
+$('#ag-file').addEventListener('change', async (e) => {
+  const f = e.target.files[0]; if (!f) return; agHash = null; $('#ag-go').disabled = $('#ag-sign').disabled = true; $('#ag-link').classList.add('hide'); $('#ag-st').textContent = '';
+  $('#ag-name').textContent = `${f.name} · hashing on this device…`;
+  try { agHash = await N.hashFile(f); $('#ag-name').textContent = `${f.name} · ${kb(f.size)}`; $('#ag-hash').textContent = 'SHA-256 ' + agHash; $('#ag-go').disabled = $('#ag-sign').disabled = false; $('#ag-link').classList.remove('hide'); agShow(); }
+  catch (err) { $('#ag-name').textContent = 'Choose a file or drop it here'; toast(err.message); }
+});
+$('#ag-link').addEventListener('click', () => copy(base() + 'lookup#q=' + agHash, 'Check link copied. Anyone with it sees the agreement and who signed.'));
+$('#ag-go').addEventListener('click', async () => {
+  if (!me) return nav('/keys');
+  if (!agHash) return;
+  const b = $('#ag-go'), st = $('#ag-st'); b.disabled = true; st.className = 'nv-out';
+  try {
+    const list = AG.parseSigners($('#ag-to').value);
+    st.textContent = 'Checking your published key and simulating…';
+    const p = await AG.prepareAgreement(me, agHash, list);
+    agMe = p.owner;
+    const h = await sendStep(p, st, '');
+    st.classList.add('ok'); st.innerHTML = `<b>Agreement created.</b> ${p.signers.length} signer${p.signers.length > 1 ? 's' : ''} named by ${esc(B.short(p.owner))}, signed with key ${esc(me.id)}. Send them the file and the check link. ${txA(h)}`;
+    agShow();
+  } catch (e) { st.classList.add('bad'); st.textContent = e.message || 'Cancelled.'; }
+  finally { b.disabled = false; }
+});
+$('#ag-sign').addEventListener('click', async () => {
+  if (!me) return nav('/keys');
+  if (!agHash) return;
+  const b = $('#ag-sign'), st = $('#ag-st'); b.disabled = true; st.className = 'nv-out';
+  try {
+    st.textContent = 'Checking your published key and simulating…';
+    const p = await CS.prepareCosign(me, agHash);
+    agMe = p.owner;
+    const h = await sendStep(p, st, '');
+    st.classList.add('ok'); st.innerHTML = `<b>Co-signed.</b> ${esc(B.short(p.owner))} signed this file with key ${esc(me.id)}. ${txA(h)}`;
+    agShow();
   } catch (e) { st.classList.add('bad'); st.textContent = e.message || 'Cancelled.'; }
   finally { b.disabled = false; }
 });

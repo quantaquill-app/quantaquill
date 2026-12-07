@@ -554,6 +554,17 @@
       <div class="nv-out" id="cs-st" aria-live="polite"></div>
       <div id="cs-out" aria-live="polite"></div>
     </div>
+    <div class="card" id="ag-card">
+      <h3>Quantum Agreements: who still has to sign</h3>
+      <p>Name the addresses that must sign a file. Your wallet sends one 0 ETH QuillBook record with the file’s SHA-256, the signer list and your ML-DSA-65 signature over both. Each signer then co-signs the file. Anyone with the file sees the status, <b>2 of 3 signed</b>, until it reads <b>Complete</b>. Signatures from addresses not on the list are shown apart.</p>
+      <label class="drop" id="ag-drop"><input type="file" id="ag-file"><span id="ag-name">Choose a file or drop it here</span></label>
+      <p class="mono note" id="ag-hash"></p>
+      <label class="f"><span>Signers, one 0x address per line (up to 32)</span><textarea id="ag-to" class="mono" rows="4" spellcheck="false" autocomplete="off" placeholder="0x…&#10;0x…"></textarea></label>
+      <div class="row wrapr"><button class="btn" id="ag-go" type="button" disabled>Create agreement</button><button class="btn ghost" id="ag-sign" type="button" disabled>Co-sign this file</button><button class="ul hide" id="ag-link" type="button">Copy check link</button></div>
+      <div class="nv-out" id="ag-st" aria-live="polite"></div>
+      <div id="ag-out" aria-live="polite"></div>
+      <p class="fine">Public on chain: the file’s hash, the signer addresses and who made the list. The file itself never leaves your device.</p>
+    </div>
     <div class="card">
       <h3>Who signed it?</h3>
       <p>The check shows the signer’s fingerprint and hash key id. If the key is in your contacts, you see their name. If not, compare the fingerprint with the one they gave you, on a call or in person. A valid signature proves the file was signed with that key and has not changed since. It does not prove who owns the key, so check the fingerprint once.</p>
@@ -691,6 +702,7 @@ quill hash &lt;file&gt;
 quill lookup &lt;0x… | hash | tx | file&gt;
 quill history &lt;0x…&gt;
 quill cosigners &lt;file | hash&gt;
+quill agreement &lt;file | hash&gt;
 quill inbox &lt;0x…&gt; [--sent]
 quill notary &lt;file&gt; &lt;tx&gt;</pre>
       </div>
@@ -819,6 +831,7 @@ quill notary &lt;file&gt; &lt;tx&gt;</pre>
       <details><summary>What is a sealed tip?</summary><p>QUILL sent with a private note. The transfer is a normal token transfer you sign in your wallet; the note and the proof of the transfer are sealed so only your contact can read them, and opening the link checks the transfer on chain.</p></details>
       <details><summary>How does Key Rotation work?</summary><p>On the Keys page, Rotate key makes a new key on this device. Publish to QuillBook then sends two records from your wallet, both 0 ETH: first your old key signs the new one over with ML-DSA-65, then the new key card is published. Anyone can look up your address and see that the new key was signed over by the old one, not just changed by the wallet. If a key is lost, Revoke marks it revoked; without the key that rests on your wallet alone, and Lookup says so. Your earlier keys stay on this device, so old messages and files still open. The new key has a new recovery code: write it down.</p></details>
       <details><summary>How does Co-sign work?</summary><p>On the Signer page, drop a file and press Co-sign this file. Its SHA-256 is made in your browser, and your wallet sends one 0 ETH QuillBook record with your ML-DSA-65 signature of that hash, from the address that published your key. Each co-sign goes to an address derived from the file’s hash, so anyone with the file, or the check link, can list every signer. Each signature is checked against that signer’s key history: it counts if their key was current, or an earlier key not yet revoked, when they signed. The file never leaves your device.</p></details>
+      <details><summary>What is an Agreement?</summary><p>An Agreement names who must sign a file. On the Signer page, drop the file, list the signer addresses and press Create agreement: your wallet sends one 0 ETH QuillBook record with the file’s SHA-256, the list and your ML-DSA-65 signature, from the address that published your key. Each signer then co-signs the same file. The status reads 2 of 3 signed until every listed address has a co-sign that counts, then Complete. Co-signs from addresses not on the list are shown apart. A list that was changed or copied to another address does not check out. The file never leaves your device; its hash and the addresses are public.</p></details>
       <details><summary>What is a receipt?</summary><p>After you open a Quantum Message you can send back a receipt: opened or agreed. It is a 0 ETH QuillBook record to the sender, signed with your key, naming that exact message and its sealed contents. The sender sees it under Sent, checked against your key history. A receipt is public: anyone can see that you opened or agreed to that message, never what it says. Sending one is always your choice.</p></details>
       <details><summary>What is QuillBook?</summary><p>A small contract on Robinhood Chain that only records events: published keys, notary and claim hashes, and sealed messages. It holds no funds, keeps no storage and has no owner, admin or token, so nobody can change or stop it. It was deployed through the standard CREATE2 deployer, so its address, 0x9493e1b2c605d91bc9c5c58ccbd4c60f78db6c89, follows from its code. The source is in the repository under contracts/.</p></details>
       <details><summary>What can other people see in Quantum Messages?</summary><p>That an address wrote to another address, when, and how large the sealed message is. Not the words: they are encrypted in the sender’s browser with X-Wing (ML-KEM-768 + X25519) and AES-256-GCM, to the recipient’s published key and the sender’s own. A message stays on chain for good, so treat it like a letter you can’t take back.</p></details>

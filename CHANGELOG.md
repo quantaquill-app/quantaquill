@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.18.0 — 2026-12-07
+
+**Quantum Agreements.** Who still has to sign.
+
+- On the Signer page, **Quantum Agreements**: drop a file, list the addresses that must sign (up to 32), and your wallet sends one 0 ETH QuillBook record to the file's address (0.16): `"QQA1"` || SHA-256 || number of signers (1 byte) || their addresses (20 bytes each) || ML-DSA-65 signature (3,346 + 20 per signer bytes). The signature covers the chain, your address, the hash and the exact list. It needs your published key, so anyone can check who set the list.
+- Signers then **co-sign** the file as in 0.16; the card has its own *Co-sign this file* button. No new contract and no new signature type for signers.
+- **Status, checked by anyone**: *2 of 3 signed* with a bar, then *Complete* once every listed address has a co-sign that counts (current key, or an earlier key not yet revoked). Co-signs from addresses not on the list are shown apart as *also signed, not on this list*.
+- An agreement whose list was changed, that was copied under another address, or that was made after the creator's key was revoked is shown as *does not check out* and gets no status. One agreement per address for the same file and list.
+- Quantum Lookup: a file or hash shows its agreements above the co-signers; an agreement transaction names its creator, the number of signers and the file; address lookups count agreements made.
+- **CLI 0.18.0**: `quill agreement <file | hash>`; `quill lookup` names agreement records and mentions agreements for a hash.
+- New FAQ entry: What is an Agreement?
+- Tests: 2 of 3 then complete, signers off the list, signer list checks, published key required, changed and copied lists, agreement across a rotation and after a revocation. The fake chain used by the tests moved to `tests/chain.mjs` (69 tests in total).
+
 ## 0.17.0 — 2026-12-07
 
 **Quantum Receipts.** Proof it arrived.
