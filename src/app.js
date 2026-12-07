@@ -17,6 +17,7 @@ import * as CS from './cosign.js';
 import * as AG from './agreements.js';
 import * as V from './vouch.js';
 import * as W from './witness.js';
+import * as R from './release.js';
 import { BYTECODE as BOOK_CODE } from './quillbook.js';
 
 const $ = (s) => document.querySelector(s);
@@ -1289,6 +1290,69 @@ async function wcRun() {
 }
 $('#wc-file').addEventListener('change', (e) => { wcFile = e.target.files[0] || null; $('#wc-fname').textContent = wcFile ? `${wcFile.name} · ${kb(wcFile.size)}` : '1 · The photo'; wcRun(); });
 $('#wc-proof').addEventListener('change', async (e) => { const f = e.target.files[0]; wcProof = f ? await readFile(f) : null; $('#wc-pname').textContent = f ? f.name : '2 · Its .qqw proof (optional, checks SLH-DSA too)'; wcRun(); });
+// ---------------- Quantum Release (0.21) ----------------
+let rlEntries = null, rl = null; // rl: { sums, proof, hash, t, id, files }
+function rlNeed() { $('#rl-need').classList.toggle('hide', !!(me && me.hashSk)); $('#rl-sign').disabled = !rlEntries || !me || !me.hashSk; }
+dropZone($('#rl-drop'), $('#rl-files')); dropZone($('#rc-drop'), $('#rc-files'));
+$('#rl-files').addEventListener('change', async (e) => {
+  const fs = [...e.target.files]; rl = null; rlEntries = null; $('#rl-save').disabled = $('#rl-go').disabled = true;
+  const st = $('#rl-st'); st.className = 'nv-out'; st.textContent = '';
+  if (!fs.length) { $('#rl-name').textContent = 'Choose the release files, or drop them here'; $('#rl-meta').textContent = ''; return rlNeed(); }
+  $('#rl-name').textContent = `${fs.length} file${fs.length > 1 ? 's' : ''} · ${kb(fs.reduce((n, f) => n + f.size, 0))}`;
+  $('#rl-meta').textContent = 'Hashing on this device…';
+  try {
+    const list = [];
+    for (const f of fs) { if (f.name === R.SUMS || f.name === R.PROOF || f.name === R.SUMS_TXT) continue; list.push({ name: R.cleanName(f.name), hash: W.fileHash(await readFile(f)) }); await tick(); }
+    R.makeSums(list); rlEntries = list;
+    $('#rl-meta').innerHTML = list.map((x) => `${esc(x.hash.slice(0, 16))}…  ${esc(x.name)}`).join('<br>');
+  } catch (err) { $('#rl-meta').textContent = err.message; }
+  rlNeed();
+});
+$('#rl-sign').addEventListener('click', async () => {
+  if (!me || !me.hashSk || !rlEntries) return;
+  const st = $('#rl-st'); st.className = 'nv-out'; st.textContent = 'Signing with ML-DSA-65 and SLH-DSA on this device…'; await tick();
+  try {
+    rl = R.signRelease(me, rlEntries, { project: $('#rl-proj').value, version: $('#rl-ver').value });
+    st.classList.add('ok'); st.innerHTML = `<b>Signed ${rl.files.length} file${rl.files.length > 1 ? 's' : ''}</b> with key ${esc(me.id)} · ${esc(when(rl.t))}. Save QUILLSUMS and QUILLSUMS.qqw and publish them next to the files. Tell people your fingerprint, ${esc(me.id)}, so they can pin it.`;
+    $('#rl-save').disabled = $('#rl-go').disabled = false;
+  } catch (err) { st.classList.add('bad'); st.textContent = err.message; }
+});
+$('#rl-save').addEventListener('click', () => { if (!rl) return; saveBytes(rl.sums, R.SUMS); setTimeout(() => saveBytes(rl.proof, R.PROOF), 400); });
+$('#rl-go').addEventListener('click', async () => {
+  if (!me) return nav('/keys');
+  if (!rl) return;
+  const b = $('#rl-go'), st = $('#rl-st'); b.disabled = true; st.className = 'nv-out';
+  try {
+    st.textContent = 'Checking your published key and simulating…';
+    const p = await R.prepareRelease(me, rl.proof);
+    const h = await sendStep(p, st, '');
+    st.classList.add('ok'); st.innerHTML = `<b>Recorded.</b> ${esc(B.short(p.owner))} recorded this release with key ${esc(me.id)}. ${txA(h)}`;
+  } catch (e) { st.classList.add('bad'); st.textContent = e.message || 'Cancelled.'; }
+  finally { b.disabled = false; }
+});
+let rcFiles = [];
+async function rcRun() {
+  const out = $('#rc-out');
+  if (!rcFiles.length) { out.innerHTML = ''; return; }
+  const sf = rcFiles.find((f) => f.name === R.SUMS) || rcFiles.find((f) => f.name === R.SUMS_TXT), pf = rcFiles.find((f) => f.name === R.PROOF);
+  if (!sf || !pf) { out.innerHTML = okLi(null, `Add ${!sf ? R.SUMS : R.PROOF} too`, 'Drop QUILLSUMS, QUILLSUMS.qqw and the release files together.'); return; }
+  out.innerHTML = '<p class="mono note">Hashing on this device…</p>';
+  try {
+    const sums = await readFile(sf), proof = await readFile(pf), have = {};
+    for (const f of rcFiles) if (f !== sf && f !== pf) { have[f.name] = W.fileHash(await readFile(f)); await tick(); }
+    const key = $('#rc-key').value.trim(), c = R.checkRelease(sums, proof, have, { key: key || undefined });
+    let h = okLi(c.ok, c.ok ? 'Release checks out' : 'Release does not check out', `${[c.project, c.version].filter(Boolean).join(' ') || 'release'} · ${c.files.length} files · signed ${when(c.t)} (signer’s clock)`);
+    h += okLi(c.dsaOk && c.slhOk, 'Both post-quantum signatures', `ML-DSA-65 ${c.dsaOk ? '✓' : '✗'} · SLH-DSA ${c.slhOk ? '✓' : '✗'}`);
+    if (!c.proofOk) h += okLi(false, 'The .qqw proof is not for this QUILLSUMS');
+    h += c.keyOk === true ? okLi(true, 'Signed by the key you pinned', c.id) : c.keyOk === false ? okLi(false, 'Not the key you pinned', `signed by ${c.id}`) : okLi(null, 'No key pinned: paste the project’s fingerprint to require it', `signed by ${c.id}`);
+    for (const f of c.files) h += okLi(f.state === 'ok', f.name, f.state === 'ok' ? 'unchanged' : f.state);
+    out.innerHTML = h + '<p class="mono note">Reading Robinhood Chain…</p>';
+    const s = await R.releaseRecords(sums, proof).catch(() => null);
+    out.innerHTML = h + (!s ? okLi(null, 'Could not read the chain') : s.recorded ? okLi(true, `Recorded on chain by ${s.by.map(B.short).join(', ')}`, 'same key and signing, checked against the key history') : okLi(null, 'Not recorded on chain with this key and signing'));
+  } catch (e) { out.innerHTML = okLi(false, 'Could not check', e.message); }
+}
+$('#rc-files').addEventListener('change', (e) => { rcFiles = [...e.target.files]; $('#rc-name').textContent = rcFiles.length ? `${rcFiles.length} file${rcFiles.length > 1 ? 's' : ''}` : 'Drop QUILLSUMS, QUILLSUMS.qqw and the release files together'; rcRun(); });
+$('#rc-key').addEventListener('change', rcRun);
 // ---------------- Quantum Vouch (0.19) ----------------
 let vcMine = null;
 $('#vc-presets').innerHTML = V.PRESETS.map((t, i) => `<button class="vc-p" type="button" data-vp="${i}">${esc(t)}</button>`).join('');
@@ -1414,7 +1478,7 @@ $('#vo-save').addEventListener('click', () => { if (voOpened) saveBytes(voOpened
 dropZone($('#sg-drop'), $('#sg-file')); dropZone($('#sc-fdrop'), $('#sc-file')); dropZone($('#sc-sdrop'), $('#sc-sig'));
 let sgFile = null, scFile = null, scSig = null;
 function renderSign() {
-  $('#sg-need').classList.toggle('hide', !!me); wtNeed();
+  $('#sg-need').classList.toggle('hide', !!me); wtNeed(); rlNeed();
   $('#sg-go').disabled = !me || !sgFile || sgFile.size > G.MAX;
 }
 $('#sg-file').addEventListener('change', (e) => {

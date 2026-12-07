@@ -31,8 +31,9 @@ A notebook, sealed rooms and time capsules with an AI that runs on your own devi
 | Quantum Agreements | Name who must sign a file: the creator sends a `QQA1` record (file SHA-256, up to 32 signer addresses, ML-DSA-65 over both) to the file address; signers co-sign as usual. Status reads *2 of 3 signed* until every listed address has a co-sign that counts, then *Complete*; others are shown apart. | `src/agreements.js`, `src/app.js` |
 | Quantum Vouch | Sign a short public statement (up to 280 bytes) about another address: a `QQV1` record sent to that address, ML-DSA-65 over both addresses and the text. Shown in Lookup, checked against the writer's key history, withdrawable by the writer. | `src/vouch.js`, `src/app.js` |
 | Quantum Witness | Take a photo and it is signed on the device at once, with SLH-DSA and ML-DSA-65 (which also covers the SLH-DSA signature). A `.qqw` proof checks offline; a `QQW1` record (hash, time, ML-DSA-65 signature) goes to the file's address on QuillBook. Proves the file is unchanged since signing, not what the scene was. | `src/witness.js`, `src/app.js` |
+| Quantum Release | Sign a software release: the files' SHA-256 go in `QUILLSUMS` (sha256sum format), signed twice on your device (SLH-DSA, then ML-DSA-65 over it) into `QUILLSUMS.qqw`. Check it on the Sign page, with `quill release verify --key <fingerprint>`, or in GitHub Actions with the release check action (checks only, no key in CI). Can be recorded on QuillBook with the Witness record. | `src/release.js`, `action.yml`, `src/app.js` |
 | Quantum Receipts | After opening a message, the recipient can send a signed `QQK1` receipt (opened or agreed) naming that message and its ciphertext hash. The sender sees it under Sent, checked against the recipient’s key history. Public by design, sent only by choice. | `src/messages.js`, `src/app.js` |
-| Quantum CLI | `quill.mjs` for Node.js 20+: keys, sign, verify, seal, open, lookup, history, cosigners, agreement, vouches, witness, inbox, notary. Read-only on chain. | `cli/quill.mjs` |
+| Quantum CLI | `quill.mjs` for Node.js 20+: keys, sign, verify, seal, open, lookup, history, cosigners, agreement, vouches, witness, release, inbox, notary. Read-only on chain. | `cli/quill.mjs` |
 | Holder perks | Link a wallet by signing a plain message (no transaction). The QUILL balance is read from Robinhood Chain; 1,000,000 QUILL unlocks unlimited rooms and capsules, the Qwen3 1.7B model on supported GPUs and a Holder badge. | `src/holder.js`, `src/app.js` |
 | Seal lab | Make keys, seal, attack with a wrong key, flip one bit, watch it fail. | `src/tools.js` |
 | Envelope check, passphrase test, live connections, build check, benchmark | Working tools on the Proof and Speed pages. | `src/tools.js` |
@@ -117,6 +118,7 @@ The Security page hashes the code your browser is running and compares it with `
 - [Formats](docs/format.md): key derivation, key cards, envelope layout byte by byte
 - [Threat model](docs/threat-model.md): what it protects and what it does not
 - [Verify the live site](docs/verify.md)
+- [Sign and check releases](docs/release.md): QUILLSUMS, the CLI and the GitHub Action
 - [Security policy](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md)
 
 ## License

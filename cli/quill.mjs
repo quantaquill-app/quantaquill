@@ -15,8 +15,9 @@ import * as CS from '../src/cosign.js';
 import * as AG from '../src/agreements.js';
 import * as V from '../src/vouch.js';
 import * as W from '../src/witness.js';
+import * as R from '../src/release.js';
 
-export const VERSION = '0.20.0';
+export const VERSION = '0.21.0';
 const KEYFILE = process.env.QUILL_KEY || path.join(os.homedir(), '.quantaquill', 'key.json');
 const out = (s = '') => process.stdout.write(s + '\n');
 const fail = (s) => { process.stderr.write('quill: ' + s + '\n'); process.exit(1); };
@@ -42,6 +43,11 @@ const HELP = `Quantaquill CLI ${VERSION}: quantum-safe tools from your terminal.
   quill vouches <0x…> [--by]       vouches for an address (--by: vouches it wrote)
   quill witness <file> [proof.qqw] witness records of a photo; with the .qqw, SLH-DSA too
   quill witness <file> --sign      sign it now (ML-DSA-65 + SLH-DSA), writes <file>.qqw
+  quill release sign <dir | files…> [--project p] [--version v]
+                                   sign a software release: writes QUILLSUMS and QUILLSUMS.qqw
+  quill release verify [dir] [--key <fingerprint>] [--chain]
+                                   check every file against QUILLSUMS and both signatures;
+                                   --key pins the signer, --chain also needs the record on chain
   quill inbox <0x…> [--sent]       read your Quantum Messages (and receipts)
   quill notary <file> <tx>         check a file against its notary record
 
@@ -94,7 +100,9 @@ function opts(args) {
   const o = { _: [], to: [] };
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
-    if (a === '--to') o.to.push(args[++i]); else if (a === '--out') o.out = args[++i]; else if (a === '--sent') o.sent = true; else if (a === '--by') o.by = true; else if (a === '--sign') o.sign = true; else o._.push(a);
+    if (a === '--to') o.to.push(args[++i]); else if (a === '--out') o.out = args[++i]; else if (a === '--sent') o.sent = true; else if (a === '--by') o.by = true; else if (a === '--sign') o.sign = true;
+    else if (a === '--project') o.project = args[++i]; else if (a === '--version') o.ver = args[++i]; else if (a === '--key') o.key = args[++i];
+    else if (a === '--sums') o.sums = args[++i]; else if (a === '--chain') o.chain = true; else o._.push(a);
   }
   return o;
 }
@@ -127,6 +135,19 @@ function printLookup(r) {
     out(`transaction ${r.tx} · from ${r.from} · block ${r.block}`);
     for (const x of r.records) out(x.type === 'note' ? note(x) : x.type === 'cosign' ? `  cosign  ${x.from} · file ${CS.readCosign(x.box)?.hash || '?'}` : x.type === 'vouch' ? (V.readVouch(x.box)?.kind === 'withdraw' ? `  vouch withdrawn ${x.from} → ${x.to}` : `  vouch   ${x.from} → ${x.to} · "${V.readVouch(x.box)?.text || '?'}"`) : x.type === 'witness' ? `  witness ${x.from} · photo ${W.readWitness(x.box)?.hash || '?'} · signed ${W.readWitness(x.box) ? when(W.readWitness(x.box).t) : '?'} (device clock)` : x.type === 'agreement' ? `  agreement ${x.from} · ${AG.readAgreement(x.box)?.signers.length || '?'} signers · file ${AG.readAgreement(x.box)?.hash || '?'}` : x.type === 'receipt' ? `  receipt ${x.from} → ${x.to} · ${MS.readReceipt(x.box)?.status || '?'} · for ${MS.readReceipt(x.box)?.tx || '?'}` : x.type === 'rotate' ? `  rotate  ${x.owner} · old key signs over to a new one` : x.type === 'revoke' ? `  revoke  ${x.owner} · ${x.signed ? 'signed by the key' : 'by the wallet only'}` : x.type === 'key' ? `  key     ${x.valid ? x.id : 'proof does not check out'} · ${x.owner}` : `  message ${x.from} → ${x.to} · ${x.size} bytes, sealed`);
   }
+}
+
+
+// ---------- releases (0.21) ----------
+const hashFile = (f) => new Promise((ok, no) => { const h = createHash('sha256'); fs.createReadStream(f).on('data', (d) => h.update(d)).on('end', () => ok(h.digest('hex'))).on('error', no); });
+const skip = (n) => n === R.SUMS || n === R.PROOF || n === R.SUMS_TXT || n.startsWith('.');
+function walk(dir, base = dir, acc = []) {
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (skip(e.name)) continue;
+    const p = path.join(dir, e.name);
+    if (e.isDirectory()) walk(p, base, acc); else if (e.isFile()) acc.push({ file: p, name: path.relative(base, p).split(path.sep).join('/') });
+  }
+  return acc;
 }
 
 // ---------- commands ----------
@@ -242,6 +263,55 @@ export async function main(argv) {
       const lab = { current: '✓ current key', earlier: '✓ earlier key, before a rotation', revoked: '✗ signed after the key was revoked' };
       for (const r of s.rows) out(`  ${r.by} · ${r.status ? lab[r.status] : '✗ matches no key this address published'}${r.keyId ? ' · ' + r.keyId : ''}\n    SLH-DSA ${r.slhOk === true ? '✓ from the .qqw' : r.slhOk === false ? '✗ does not check out' : '· add the .qqw to check'}\n    signed ${when(r.t)} (device clock)${r.ahead ? ' ✗ later than the block' : ''} · on chain ${when(r.time)} · block ${r.block} · ${B.txLink(r.tx)}`);
       return;
+    }
+    case 'release': {
+      const sub = o._[0];
+      if (sub === 'sign') {
+        const args = o._.slice(1); if (!args.length) fail('quill release sign <dir | files…> [--project p] [--version v]');
+        let list = [];
+        for (const a of args) {
+          if (!fs.existsSync(a)) fail(`No such file or folder: ${a}`);
+          if (fs.statSync(a).isDirectory()) list.push(...walk(a)); else list.push({ file: a, name: path.basename(a) });
+        }
+        if (!list.length) fail('No files to sign.');
+        const dir = o.out || (args.length === 1 && fs.statSync(args[0]).isDirectory() ? args[0] : '.');
+        for (const f of [R.SUMS, R.PROOF]) if (fs.existsSync(path.join(dir, f))) fail(`${path.join(dir, f)} already exists. Move it away first.`);
+        const entries = [];
+        for (const x of list) entries.push({ name: x.name, hash: await hashFile(x.file) });
+        let r; const me = await loadKey();
+        try { r = R.signRelease(me, entries, { project: o.project, version: o.ver }); } catch (e) { fail(e.message); }
+        writeNew(path.join(dir, R.SUMS), r.sums); writeNew(path.join(dir, R.PROOF), r.proof);
+        out(`Signed ${r.files.length} file${r.files.length > 1 ? 's' : ''} with ${me.id} at ${when(r.t)} (this machine's clock)`);
+        out(`→ ${path.join(dir, R.SUMS)}\n→ ${path.join(dir, R.PROOF)}`);
+        out(`Publish both next to the files. Anyone checks them with: quill release verify --key ${me.id}`);
+        out('To record it on chain, drop QUILLSUMS.qqw on Quantum Release at quantaquill.com/sign (the CLI never sends transactions).');
+        return;
+      }
+      if (sub === 'verify') {
+        const dir = o._[1] || '.', sf = o.sums || (fs.existsSync(path.join(dir, R.SUMS)) || !fs.existsSync(path.join(dir, R.SUMS_TXT)) ? path.join(dir, R.SUMS) : path.join(dir, R.SUMS_TXT)), pf = path.join(path.dirname(sf), R.PROOF);
+        if (!fs.existsSync(sf)) fail(`No ${R.SUMS} at ${sf}.`); if (!fs.existsSync(pf)) fail(`No ${R.PROOF} next to ${sf}.`);
+        const sums = read(sf), proof = read(pf); let m;
+        try { m = R.parseSums(sums); } catch (e) { fail(e.message); }
+        const have = {}, base = path.dirname(sf);
+        for (const f of m.files) { const p = path.join(base, ...f.name.split('/')); if (fs.existsSync(p) && fs.statSync(p).isFile()) have[f.name] = await hashFile(p); }
+        let c; try { c = R.checkRelease(sums, proof, have, { key: o.key }); } catch (e) { fail(e.message); }
+        out(`${[c.project, c.version].filter(Boolean).join(' ') || 'release'} · ${m.files.length} file${m.files.length > 1 ? 's' : ''} · signed ${when(c.t)} (signer's clock)`);
+        out(`${c.dsaOk ? '✓' : '✗'} ML-DSA-65 · ${c.slhOk ? '✓' : '✗'} SLH-DSA · ${c.proofOk ? '✓ proof is for this QUILLSUMS' : '✗ proof is not for this QUILLSUMS'}`);
+        out(c.keyOk === true ? `✓ key ${c.id} (the key you pinned)` : c.keyOk === false ? `✗ key ${c.id}, not the key you pinned (${String(o.key).toUpperCase()})` : `· key ${c.id} · no key pinned: add --key <fingerprint> to require this signer`);
+        for (const f of c.files) out(`${f.state === 'ok' ? '✓' : '✗'} ${f.name} · ${f.state === 'ok' ? 'unchanged' : f.state}`);
+        const listed = new Set(m.files.map((f) => f.name));
+        if (!o.sums || o._[1]) for (const x of walk(base)) if (!listed.has(x.name)) out(`· ${x.name} · not in the release`);
+        let okAll = c.ok;
+        if (o.chain) {
+          let s; try { s = await R.releaseRecords(sums, proof); } catch (e) { fail(e.message); }
+          if (s.recorded) out(`✓ recorded on Robinhood Chain by ${s.by.join(', ')} · ${B.txLink(s.rows.find((r) => r.valid && r.keyId === c.id).tx)}`);
+          else { out('✗ not recorded on chain with this key and signing'); okAll = false; }
+        }
+        out(okAll ? 'Release checks out.' : 'Release does NOT check out.');
+        if (!okAll) process.exit(1);
+        return;
+      }
+      return fail('quill release sign <dir | files…>  or  quill release verify [dir]');
     }
     case 'vouches': {
       const a = o._[0]; if (!B.isAddr(a || '')) fail('quill vouches <0x address> [--by]');

@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.21.0 — 2026-12-08
+
+**Quantum Release.** Sign your software with post-quantum keys.
+
+- On the Signer page, **Quantum Release**: choose the files of a release (and, if you like, a project name and version). Their SHA-256 are listed in **QUILLSUMS**, a plain text file in the `sha256sum` format, sorted by name. QUILLSUMS is signed twice on your device exactly as Witness signs a file: SLH-DSA-SHA2-128f over its SHA-256 and the time, and ML-DSA-65 over that plus the hash of the SLH-DSA signature. The proof is **QUILLSUMS.qqw**, the same .qqw format, about 25 KB.
+- **Check a release**: drop QUILLSUMS, QUILLSUMS.qqw and the files together, and paste the fingerprint the project publishes. Each file shows *unchanged*, *changed* or *missing*; both signatures, the proof and the key are checked, and the chain is read for a record of it. No key needed.
+- **Record on chain**: the same 0 ETH QuillBook record as Witness (3,385 bytes), to the address of QUILLSUMS, from the address that published your key. A check shows it only when the record was made with the same key and signing as the proof.
+- **CLI 0.21.0**: `quill release sign <dir | files…> [--project p] [--version v]` writes QUILLSUMS and QUILLSUMS.qqw (never over existing ones); `quill release verify [dir] [--key <fingerprint>] [--chain]` checks every file and exits 1 if anything does not check out. Files not in the release are listed apart. The CLI still never sends transactions.
+- **GitHub Action**: `action.yml` at the root of this repository, *Quantaquill Release Check*. It only checks a release, with four pinned `@noble` packages and no install scripts; signing stays on your own device, so no key ever goes into CI. Inputs: `path`, `key` (warned about when missing) and `chain`. See docs/release.md.
+- **Honest limits**, on the page and in the docs: it proves every listed file is exactly what that key signed. It does not prove the software is safe, or who holds the key; pin the fingerprint the project publishes.
+- A browser that saves QUILLSUMS as QUILLSUMS.txt is fine: the page and the CLI read either name.
+- New FAQ entry: What is Quantum Release? New doc: docs/release.md.
+- Tests: QUILLSUMS format and names, signed twice and checked offline, a changed, missing or extra file, an edited QUILLSUMS, a pinned key that does not match, recorded and found on chain, copied and revoked records, and the CLI signing a folder and checking it (84 tests in total).
+
 ## 0.20.0 — 2026-12-07
 
 **Quantum Witness.** Every photo, signed twice.

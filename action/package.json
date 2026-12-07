@@ -1,0 +1,12 @@
+{
+  "name": "quantaquill-release-check",
+  "private": true,
+  "description": "Only what the Quantaquill CLI needs, for the release check GitHub Action (action.yml).",
+  "type": "module",
+  "dependencies": {
+    "@noble/ciphers": "2.4.0",
+    "@noble/curves": "2.4.0",
+    "@noble/hashes": "2.4.0",
+    "@noble/post-quantum": "0.7.1"
+  }
+}

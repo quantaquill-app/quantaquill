@@ -91,3 +91,18 @@ A signature is valid only when both signatures check out and the file matches. I
 ```
 size = 7 + L + 1180 × n + (12 + payload + 16) + 3309   bytes, before base64url
 ```
+
+## Release manifest `QUILLSUMS` (Quantum Release, 0.21+)
+
+UTF-8 text, one entry per line, `\n` line ends, the `sha256sum` format:
+
+```
+# Quantaquill release manifest v1 · check with: quill release verify
+# project: <optional, one line, up to 100 characters>
+# version: <optional, one line, up to 100 characters>
+<sha256 hex, lower case>  <file name>
+```
+
+- The first line is exactly as shown. `# project:` and `# version:` are optional and come before the entries.
+- File names: relative, forward slashes, no empty, `.` or `..` parts, no control characters, up to 300 characters; `QUILLSUMS`, `QUILLSUMS.txt` and `QUILLSUMS.qqw` cannot be listed. Sorted by name (code units), each listed once, 1 to 1,000 files.
+- The proof `QUILLSUMS.qqw` is a Witness proof (`QQW1`) of the QUILLSUMS bytes, with the name `QUILLSUMS`. Its on-chain record is the Witness record to the file address of SHA-256(QUILLSUMS).

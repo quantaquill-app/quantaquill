@@ -1,0 +1,41 @@
+name: Quantaquill Release Check
+description: Check a release signed with Quantaquill (QUILLSUMS + QUILLSUMS.qqw, ML-DSA-65 and SLH-DSA). It only checks; signing stays on your own device.
+author: Quantaquill
+branding:
+  icon: shield
+  color: gray-dark
+inputs:
+  path:
+    description: Folder that holds QUILLSUMS, QUILLSUMS.qqw and the release files.
+    default: .
+  key:
+    description: Key fingerprint the release must be signed by (XXXX-XXXX-XXXX-XXXX-XXXX). Strongly recommended; without it any key passes.
+    default: ''
+  chain:
+    description: Also require the release to be recorded on Robinhood Chain with that key (true or false). Reads the public RPC only.
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 22
+    - name: Install the release checker (four pinned @noble packages, no install scripts)
+      shell: bash
+      run: |
+        d="$RUNNER_TEMP/quantaquill-check"
+        rm -rf "$d" && mkdir -p "$d"
+        cp -R "$GITHUB_ACTION_PATH/cli" "$GITHUB_ACTION_PATH/src" "$d/"
+        cp "$GITHUB_ACTION_PATH/action/package.json" "$GITHUB_ACTION_PATH/action/package-lock.json" "$d/"
+        cd "$d" && npm ci --ignore-scripts --no-audit --no-fund
+    - name: Check the release
+      shell: bash
+      env:
+        QQ_PATH: ${{ inputs.path }}
+        QQ_KEY: ${{ inputs.key }}
+        QQ_CHAIN: ${{ inputs.chain }}
+      run: |
+        args=(release verify "$QQ_PATH")
+        if [ -n "$QQ_KEY" ]; then args+=(--key "$QQ_KEY"); else echo "::warning::No key pinned: any key's signature passes. Set the key input to your fingerprint."; fi
+        if [ "$QQ_CHAIN" = "true" ]; then args+=(--chain); fi
+        node "$RUNNER_TEMP/quantaquill-check/cli/quill.mjs" "${args[@]}"
