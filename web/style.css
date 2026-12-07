@@ -607,3 +607,5 @@ ol.cli-steps{padding-left:22px;list-style:decimal}ol.cli-steps li{margin:8px 0}o
 
 .agbar{height:8px;background:#e6e0d3;margin:10px 0 4px;position:relative;overflow:hidden}.agbar i{position:absolute;inset:0 auto 0 0;background:var(--red)}.agbar.done i{background:#151412}
 .ag{border-top:1.5px solid var(--line);padding-top:14px;margin-top:16px}.ag h4{margin:0;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}.ag h4 .chip{font:12px SplineMono}
+.vc-p{font:13px SplineMono;border:1.5px solid var(--line);padding:6px 10px;background:transparent;cursor:pointer;margin:8px 8px 0 0}.vc-p:hover{border-color:var(--ink)}
+.vq{font:500 19px/1.4 Newsreader,serif;margin:2px 0 4px;overflow-wrap:anywhere}.vq.off{text-decoration:line-through;color:var(--mute)}

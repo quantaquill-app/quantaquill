@@ -15,6 +15,7 @@ import * as B from './book.js';
 import * as MS from './messages.js';
 import * as CS from './cosign.js';
 import * as AG from './agreements.js';
+import * as V from './vouch.js';
 import { BYTECODE as BOOK_CODE } from './quillbook.js';
 
 const $ = (s) => document.querySelector(s);
@@ -882,11 +883,23 @@ function agreementBlock(s, mine = null) {
     return `<div class="ag">${head}${bar}${a.valid ? `<ul class="list">${rows}</ul>` : ''}${others}<p class="fine mono">${esc(when(a.time))} · block ${nf(a.block)} ${txA(a.tx)}</p></div>`;
   }).join('');
 }
+const vcLabel = { current: 'signed with their current key', earlier: 'signed with an earlier key of theirs, before they rotated', revoked: 'signed after that key was revoked' };
+// one vouch row; `side` is 'by' (show who wrote it) or 'to' (show who it is about); `wi` adds a Withdraw button
+function vouchLi(x, side, wi = null) {
+  const who = side === 'to' ? x.to : x.by, off = !x.active;
+  const state = !x.valid ? `✗ ${x.by === x.to ? 'about its own address' : x.status ? vcLabel[x.status] : 'does not check out'}` : x.withdrawn ? `withdrawn ${when(x.withdrawn.time)}${x.withdrawn.signed ? ', signed by the key' : ', by the wallet'}` : `✓ ${vcLabel[x.status]}`;
+  return `<li><span class="grow"><span class="mono">${side === 'to' ? 'about' : 'by'} <a class="ul" href="/lookup#q=${esc(who)}">${esc(B.short(who))}</a> · ${esc(when(x.time))}</span><p class="vq${off ? ' off' : ''}">“${esc(x.text)}”</p><span class="mono">${esc(state)}${x.keyId ? ` · key ${esc(x.keyId)}` : ''}</span></span>${wi !== null && x.active ? `<button type="button" data-vw="${wi}">Withdraw</button>` : txA(x.tx)}</li>`;
+}
+function vouchBlock(v) {
+  if (!v || !v.rows.length) return '<p class="fine">No vouches for this address yet.</p>';
+  return `<p>${v.active ? `Vouched for by ${nf(v.active)} address${v.active > 1 ? 'es' : ''}.` : 'No vouch for this address is in force.'} Each statement is checked against the key history of the address that wrote it.</p><ul class="list">${v.rows.slice().reverse().map((x) => vouchLi(x, 'by')).join('')}</ul>`;
+}
 function lkRender(r) {
   if (r.type === 'address') {
     return `<div class="lk-res"><p class="mono note">${esc(r.addr)}</p>${keyBlock(r.key)}
       <h4>Records</h4>${r.notes.length ? `<ul class="list">${r.notes.map((n) => noteLi(n)).join('')}</ul>` : '<p class="fine">No notary or claim records from this address on QuillBook.</p>'}
-      <h4>Messages</h4><p>${nf(r.received)} received · ${nf(r.sent)} sent${r.cosigned ? ` · ${nf(r.cosigned)} file${r.cosigned > 1 ? 's' : ''} co-signed` : ''}${r.receiptsGiven ? ` · ${nf(r.receiptsGiven)} receipt${r.receiptsGiven > 1 ? 's' : ''} given` : ''}${r.agreements ? ` · ${nf(r.agreements)} agreement${r.agreements > 1 ? 's' : ''} made` : ''}. The words are sealed; only who and when are public. ${r.key ? `<a class="ul" href="/messages#to=${esc(r.addr)}">Write to this address</a>` : ''}</p></div>`;
+      <h4>Messages</h4><p>${nf(r.received)} received · ${nf(r.sent)} sent${r.cosigned ? ` · ${nf(r.cosigned)} file${r.cosigned > 1 ? 's' : ''} co-signed` : ''}${r.receiptsGiven ? ` · ${nf(r.receiptsGiven)} receipt${r.receiptsGiven > 1 ? 's' : ''} given` : ''}${r.agreements ? ` · ${nf(r.agreements)} agreement${r.agreements > 1 ? 's' : ''} made` : ''}. The words are sealed; only who and when are public. ${r.key ? `<a class="ul" href="/messages#to=${esc(r.addr)}">Write to this address</a>` : ''}</p>
+      <h4>Vouches</h4>${vouchBlock(r.vouch)}<p class="fine"><button class="ul" type="button" data-vfor="${esc(r.addr)}">Vouch for this address</button></p></div>`;
   }
   if (r.type === 'hash') {
     const cs = (r.agree && r.agree.agreements.length ? agreementBlock(r.agree) : '') + (r.cosign && r.cosign.rows.length ? cosignBlock(r.cosign) : '');
@@ -900,6 +913,7 @@ function lkRender(r) {
     : x.type === 'revoke' ? `<li><span class="grow"><b>Key revoked</b> · <span class="mono">${esc(B.short(x.owner))}</span> · ${x.signed ? 'signed by the key' : 'by the wallet only'}<br><span class="mono">${esc(when(x.time))} · block ${nf(x.block)}</span></span>${txA(x.tx)}</li>`
     : x.type === 'key' ? `<li><span class="grow"><b>Key</b> · ${x.valid ? 'fingerprint ' + esc(x.id) : 'proof does not check out'} · <span class="mono">${esc(B.short(x.owner))}</span><br><span class="mono">${esc(when(x.time))} · block ${nf(x.block)}</span></span>${txA(x.tx)}</li>`
     : x.type === 'cosign' ? `<li><span class="grow"><b>Co-sign</b> · by <span class="mono">${esc(B.short(x.from))}</span>${x.hash ? ` · file <a class="ul mono" href="/lookup#q=${esc(x.hash)}">${esc(x.hash.slice(0, 16))}…</a>` : ''}<br><span class="mono">${esc(when(x.time))} · block ${nf(x.block)}</span></span>${txA(x.tx)}</li>`
+    : x.type === 'vouch' ? `<li><span class="grow"><b>${x.v?.kind === 'withdraw' ? 'Vouch withdrawn' : 'Vouch'}</b> · <span class="mono">${esc(B.short(x.from))} → ${esc(B.short(x.to))}</span>${x.v?.kind === 'vouch' ? `<br>“${esc(x.v.text)}”` : ''}<br><span class="mono">${esc(when(x.time))} · block ${nf(x.block)}</span></span>${txA(x.tx)}</li>`
     : x.type === 'agreement' ? `<li><span class="grow"><b>Agreement</b> · set by <span class="mono">${esc(B.short(x.from))}</span>${x.a ? ` · ${x.a.signers.length} signer${x.a.signers.length > 1 ? 's' : ''} · file <a class="ul mono" href="/lookup#q=${esc(x.a.hash)}">${esc(x.a.hash.slice(0, 16))}…</a>` : ''}<br><span class="mono">${esc(when(x.time))} · block ${nf(x.block)}</span></span>${txA(x.tx)}</li>`
     : x.type === 'receipt' ? `<li><span class="grow"><b>Receipt</b>${x.r ? ' · ' + esc(x.r.status) : ''} · <span class="mono">${esc(B.short(x.from))} → ${esc(B.short(x.to))}</span>${x.r ? ` · for message <a class="ul mono" href="/lookup#q=${esc(x.r.tx)}">${esc(x.r.tx.slice(0, 12))}…</a>` : ''}<br><span class="mono">${esc(when(x.time))} · block ${nf(x.block)}</span></span>${txA(x.tx)}</li>`
     : `<li><span class="grow"><b>Message</b> · <span class="mono">${esc(B.short(x.from))} → ${esc(B.short(x.to))}</span> · ${nf(x.size)} bytes, sealed<br><span class="mono">${esc(when(x.time))} · block ${nf(x.block)}</span>${(x.receipts || []).map((c) => `<br>${c.valid ? '✓' : '✗'} receipt: ${esc(c.status)} · ${c.valid ? 'signed by the recipient’s ' + esc(c.key) + ' key' : 'does not check out'} · ${esc(when(c.time))}`).join('')}</span>${txA(x.tx)}</li>`).join('');
@@ -912,12 +926,14 @@ async function lkRun(q) {
   try {
     if ((await bookCheck()) === false && !/^0x[0-9a-fA-F]{64}$/.test(q)) { out.innerHTML = okLi(null, 'QuillBook is not deployed yet', 'There are no QuillBook records to look up. Older records still check by transaction hash.'); return; }
     const r = await B.lookup(q);
+    if (r.type === 'address') r.vouch = await V.vouchesFor(r.addr).catch(() => null);
     if (r.type === 'hash') { r.agree = await AG.agreements(r.hash).catch(() => null); r.cosign = r.agree ? r.agree.cosign : await CS.signers(r.hash).catch(() => null); }
     if (r.type === 'tx') for (const x of r.records) {
       if (x.type === 'message') x.receipts = await MS.receiptsFor(x).catch(() => []);
       if (x.type === 'cosign') x.hash = CS.readCosign(x.box)?.hash;
       if (x.type === 'receipt') x.r = MS.readReceipt(x.box);
       if (x.type === 'agreement') x.a = AG.readAgreement(x.box);
+      if (x.type === 'vouch') x.v = V.readVouch(x.box);
     }
     out.innerHTML = lkRender(r);
   } catch (e) { out.innerHTML = okLi(false, 'Could not look that up', e.message); }
@@ -1193,6 +1209,44 @@ $('#ag-sign').addEventListener('click', async () => {
     agShow();
   } catch (e) { st.classList.add('bad'); st.textContent = e.message || 'Cancelled.'; }
   finally { b.disabled = false; }
+});
+// ---------------- Quantum Vouch (0.19) ----------------
+let vcMine = null;
+$('#vc-presets').innerHTML = V.PRESETS.map((t, i) => `<button class="vc-p" type="button" data-vp="${i}">${esc(t)}</button>`).join('');
+const vcCount = () => { const n = new TextEncoder().encode($('#vc-text').value.trim()).length; $('#vc-n').textContent = n ? `${n} / ${V.MAX_TEXT} bytes` : ''; };
+$('#vc-text').addEventListener('input', vcCount);
+$('#vc-presets').addEventListener('click', (e) => { const b = e.target.closest('[data-vp]'); if (!b) return; $('#vc-text').value = V.PRESETS[+b.dataset.vp]; vcCount(); });
+$('#lk-out').addEventListener('click', (e) => { const b = e.target.closest('[data-vfor]'); if (!b) return; $('#vc-to').value = b.dataset.vfor; $('#vc-card').scrollIntoView({ behavior: 'smooth', block: 'start' }); setTimeout(() => $('#vc-text').focus(), 500); });
+async function vcList(addr) {
+  const out = $('#vc-out'); out.innerHTML = '<p class="mono note">Reading your vouches from Robinhood Chain…</p>';
+  try {
+    vcMine = await V.vouchesBy(addr);
+    out.innerHTML = vcMine.rows.length ? `<h4>Vouches from ${esc(B.short(addr))}</h4><ul class="list">${vcMine.rows.slice().reverse().map((x) => vouchLi(x, 'to', vcMine.rows.indexOf(x))).join('')}</ul>` : okLi(null, 'No vouches from this address yet', '');
+  } catch (e) { out.innerHTML = okLi(false, 'Could not read your vouches', e.message); }
+}
+$('#vc-mine').addEventListener('click', async () => { try { await vcList(await B.account()); } catch (e) { $('#vc-st').className = 'nv-out bad'; $('#vc-st').textContent = e.message || 'Cancelled.'; } });
+$('#vc-go').addEventListener('click', async () => {
+  if (!me) return nav('/keys');
+  const b = $('#vc-go'), st = $('#vc-st'); b.disabled = true; st.className = 'nv-out';
+  try {
+    st.textContent = 'Checking your published key and simulating…';
+    const p = await V.prepareVouch(me, $('#vc-to').value, $('#vc-text').value);
+    const h = await sendStep(p, st, '');
+    st.classList.add('ok'); st.innerHTML = `<b>Vouched.</b> ${esc(B.short(p.owner))} vouched for ${esc(B.short(p.to))}, signed with key ${esc(me.id)}. It shows when anyone looks that address up. ${txA(h)}`;
+    vcList(p.owner);
+  } catch (e) { st.classList.add('bad'); st.textContent = e.message || 'Cancelled.'; }
+  finally { b.disabled = false; }
+});
+$('#vc-out').addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-vw]'); if (!b || !vcMine) return;
+  const row = vcMine.rows[+b.dataset.vw], st = $('#vc-st'); b.disabled = true; st.className = 'nv-out';
+  try {
+    st.textContent = 'Simulating the withdrawal…';
+    const p = await V.prepareWithdraw(me || null, row);
+    const h = await sendStep(p, st, '');
+    st.classList.add('ok'); st.innerHTML = `<b>Withdrawn.</b> Your vouch for ${esc(B.short(p.to))} is marked withdrawn${p.signed ? ', signed by your key' : ', by the wallet'}. ${txA(h)}`;
+    vcList(p.owner);
+  } catch (err) { st.classList.add('bad'); st.textContent = err.message || 'Cancelled.'; b.disabled = false; }
 });
 // ---------------- quantum vault: sealed files ----------------
 function saveBytes(bytes, name, type) {

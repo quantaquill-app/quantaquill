@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.19.0 — 2026-12-07
+
+**Quantum Vouch.** Say who you trust, and sign it.
+
+- On the Lookup page, **Quantum Vouch**: paste a 0x address, write a short statement (up to 280 bytes, or pick one of four presets) and your wallet sends one 0 ETH QuillBook record to that address: `"QQV1"` || 0x01 || text length (2 bytes) || UTF-8 text || ML-DSA-65 signature over the chain, both addresses and the text (3,316 + text bytes). It needs your published key. Vouches are public plain text, never sealed.
+- **Lookup by address** shows its vouches, newest first: the words, who wrote them, the key that signed and how it stood at that block (*current key*, *earlier key, before they rotated*, *signed after that key was revoked*), and whether it was withdrawn. *Vouch for this address* fills in the form.
+- A vouch copied under another address, with edited words, replayed onto another address, about the writer's own address, or signed after the key was revoked does not count.
+- **Withdraw**: *My vouches* lists the vouches your wallet wrote, with a Withdraw button. The withdrawal is a record to the same address naming the vouch: `"QQV1"` || 0x00 || vouch transaction, signed by your key when this device has it (3,346 bytes) or by the wallet alone (37 bytes), labelled that way. Only the address that wrote a vouch can withdraw it. One vouch in force per address and subject; write a new one after withdrawing.
+- Vouches are kept out of the Messages inbox and out of message counts. Transaction lookups name vouch and withdrawal records.
+- **Honest limits**, on the page: a vouch proves a key signed those words about that address, not that they are true, and anyone can make many addresses.
+- **CLI 0.19.0**: `quill vouches <0x…>` and `quill vouches <0x…> --by`; `quill lookup` names vouch records and mentions vouches for an address.
+- New FAQ entry: What is a Vouch?
+- Tests: two vouches found from either side, kept out of the inbox, text and key checks, copied, edited and replayed vouches, withdrawal by the key and by the wallet, withdrawal by someone else ignored, vouch across a rotation and after a revocation (74 tests in total).
+
 ## 0.18.0 — 2026-12-07
 
 **Quantum Agreements.** Who still has to sign.

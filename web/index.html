@@ -622,6 +622,17 @@
       <label class="drop" id="lk-drop"><input type="file" id="lk-file"><span id="lk-name">Or drop a file to look up its hash</span></label>
       <div id="lk-out" aria-live="polite"></div>
     </div>
+    <div class="card" id="vc-card">
+      <h3>Quantum Vouch: say who you trust, and sign it</h3>
+      <p>Write a short public statement about another 0x address, up to 280 bytes. Your wallet sends one 0 ETH QuillBook record to that address with the text and your ML-DSA-65 signature. It shows up when anyone looks the address up, checked against your key history. You can withdraw it later.</p>
+      <label class="f"><span>Address you vouch for</span><input id="vc-to" class="mono" placeholder="0x…" spellcheck="false" autocomplete="off"></label>
+      <label class="f"><span>Statement, public plain text</span><textarea id="vc-text" rows="2" maxlength="280" placeholder="I have worked with them."></textarea></label>
+      <div class="row wrapr" id="vc-presets"></div>
+      <div class="row wrapr"><button class="btn" id="vc-go" type="button">Vouch</button><button class="btn ghost" id="vc-mine" type="button">My vouches</button><span class="mono note" id="vc-n"></span></div>
+      <div class="nv-out" id="vc-st" aria-live="polite"></div>
+      <div id="vc-out" aria-live="polite"></div>
+      <p class="fine">A vouch proves your key signed these words about that address. It does not prove the words are true, and anyone can make many addresses. Weigh who is vouching, not how many.</p>
+    </div>
     <div class="grid2">
       <div class="card">
         <h3>What is on record</h3>
@@ -629,6 +640,7 @@
         <p><b>Notary.</b> The SHA-256 of a file, recorded from the Notary page. Only the hash, never the file.</p>
         <p><b>Claims.</b> The SHA-256 of a post-quantum claim that links a wallet to its ML-DSA-65 key. The claim itself travels as a link.</p>
         <p><b>Messages.</b> Who wrote to whom and when. Never the words: those are sealed to the recipient’s key.</p>
+        <p><b>Vouches.</b> A short statement one address signed about another, and whether it was withdrawn. Public plain text, unlike messages.</p>
       </div>
       <div class="card">
         <h3>Honest limits</h3>
@@ -703,6 +715,7 @@ quill lookup &lt;0x… | hash | tx | file&gt;
 quill history &lt;0x…&gt;
 quill cosigners &lt;file | hash&gt;
 quill agreement &lt;file | hash&gt;
+quill vouches &lt;0x…&gt; [--by]
 quill inbox &lt;0x…&gt; [--sent]
 quill notary &lt;file&gt; &lt;tx&gt;</pre>
       </div>
@@ -832,6 +845,7 @@ quill notary &lt;file&gt; &lt;tx&gt;</pre>
       <details><summary>How does Key Rotation work?</summary><p>On the Keys page, Rotate key makes a new key on this device. Publish to QuillBook then sends two records from your wallet, both 0 ETH: first your old key signs the new one over with ML-DSA-65, then the new key card is published. Anyone can look up your address and see that the new key was signed over by the old one, not just changed by the wallet. If a key is lost, Revoke marks it revoked; without the key that rests on your wallet alone, and Lookup says so. Your earlier keys stay on this device, so old messages and files still open. The new key has a new recovery code: write it down.</p></details>
       <details><summary>How does Co-sign work?</summary><p>On the Signer page, drop a file and press Co-sign this file. Its SHA-256 is made in your browser, and your wallet sends one 0 ETH QuillBook record with your ML-DSA-65 signature of that hash, from the address that published your key. Each co-sign goes to an address derived from the file’s hash, so anyone with the file, or the check link, can list every signer. Each signature is checked against that signer’s key history: it counts if their key was current, or an earlier key not yet revoked, when they signed. The file never leaves your device.</p></details>
       <details><summary>What is an Agreement?</summary><p>An Agreement names who must sign a file. On the Signer page, drop the file, list the signer addresses and press Create agreement: your wallet sends one 0 ETH QuillBook record with the file’s SHA-256, the list and your ML-DSA-65 signature, from the address that published your key. Each signer then co-signs the same file. The status reads 2 of 3 signed until every listed address has a co-sign that counts, then Complete. Co-signs from addresses not on the list are shown apart. A list that was changed or copied to another address does not check out. The file never leaves your device; its hash and the addresses are public.</p></details>
+      <details><summary>What is a Vouch?</summary><p>A vouch is a short public statement you sign about another 0x address, such as “I have worked with them.” On the Lookup page, paste the address, write up to 280 bytes and press Vouch: your wallet sends one 0 ETH QuillBook record to that address with the text and your ML-DSA-65 signature, from the address that published your key. Anyone who looks the address up sees it, with the key that signed it. You can withdraw it at any time; the withdrawal is public too. A vouch shows that your key signed those words, not that they are true, so look at who is vouching.</p></details>
       <details><summary>What is a receipt?</summary><p>After you open a Quantum Message you can send back a receipt: opened or agreed. It is a 0 ETH QuillBook record to the sender, signed with your key, naming that exact message and its sealed contents. The sender sees it under Sent, checked against your key history. A receipt is public: anyone can see that you opened or agreed to that message, never what it says. Sending one is always your choice.</p></details>
       <details><summary>What is QuillBook?</summary><p>A small contract on Robinhood Chain that only records events: published keys, notary and claim hashes, and sealed messages. It holds no funds, keeps no storage and has no owner, admin or token, so nobody can change or stop it. It was deployed through the standard CREATE2 deployer, so its address, 0x9493e1b2c605d91bc9c5c58ccbd4c60f78db6c89, follows from its code. The source is in the repository under contracts/.</p></details>
       <details><summary>What can other people see in Quantum Messages?</summary><p>That an address wrote to another address, when, and how large the sealed message is. Not the words: they are encrypted in the sender’s browser with X-Wing (ML-KEM-768 + X25519) and AES-256-GCM, to the recipient’s published key and the sender’s own. A message stays on chain for good, so treat it like a letter you can’t take back.</p></details>
