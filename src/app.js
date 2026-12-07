@@ -16,6 +16,7 @@ import * as MS from './messages.js';
 import * as CS from './cosign.js';
 import * as AG from './agreements.js';
 import * as V from './vouch.js';
+import * as W from './witness.js';
 import { BYTECODE as BOOK_CODE } from './quillbook.js';
 
 const $ = (s) => document.querySelector(s);
@@ -894,15 +895,23 @@ function vouchBlock(v) {
   if (!v || !v.rows.length) return '<p class="fine">No vouches for this address yet.</p>';
   return `<p>${v.active ? `Vouched for by ${nf(v.active)} address${v.active > 1 ? 'es' : ''}.` : 'No vouch for this address is in force.'} Each statement is checked against the key history of the address that wrote it.</p><ul class="list">${v.rows.slice().reverse().map((x) => vouchLi(x, 'by')).join('')}</ul>`;
 }
+const wtLabel = { current: '✓ signed with their current key', earlier: '✓ signed with an earlier key of theirs, before they rotated', revoked: '✗ signed after that key was revoked' };
+// witness records of one file; `offline` is the result of checking a .qqw on its own, if one was given
+function witnessBlock(s, offline = null) {
+  const rows = s.rows.map((x) => `<li><span class="grow"><b class="mono">${esc(B.short(x.by))}</b> · ${esc(x.status ? wtLabel[x.status] : '✗ the signature matches no key this address published')}${x.keyId ? ` · key <span class="mono">${esc(x.keyId)}</span>` : ''}<br>${x.slhOk === true ? '✓ SLH-DSA signature from the .qqw matches this record and their key' : x.slhOk === false ? '✗ the SLH-DSA signature in the .qqw does not check out' : 'SLH-DSA: add the .qqw proof to check it'}<br><span class="mono">signed ${esc(when(x.t))} (their device clock)${x.ahead ? ' · ✗ later than the block, so that clock was wrong' : ''}<br>on chain ${esc(when(x.time))} · block ${nf(x.block)}</span></span>${txA(x.tx)}</li>`).join('');
+  const head = s.rows.length ? okLi(s.valid ? true : false, s.valid ? `Witnessed by ${s.valid} ${s.valid === 1 ? 'signer' : 'signers'}` : 'No witness record that checks out', 'ML-DSA-65 on chain · checked against each signer’s key history') : '';
+  const off = offline ? okLi(offline.ok, offline.ok ? 'The .qqw proof checks out on its own' : 'The .qqw proof does not check out', offline.fileOk === false ? 'this is not the photo that was signed, or it has changed' : `${offline.dsaOk ? '✓' : '✗'} ML-DSA-65 · ${offline.slhOk ? '✓' : '✗'} SLH-DSA · key ${offline.id} · signed ${when(offline.t)} (device clock)`) : '';
+  return off + head + (s.rows.length ? `<ul class="list">${rows}</ul>` : '');
+}
 function lkRender(r) {
   if (r.type === 'address') {
     return `<div class="lk-res"><p class="mono note">${esc(r.addr)}</p>${keyBlock(r.key)}
       <h4>Records</h4>${r.notes.length ? `<ul class="list">${r.notes.map((n) => noteLi(n)).join('')}</ul>` : '<p class="fine">No notary or claim records from this address on QuillBook.</p>'}
-      <h4>Messages</h4><p>${nf(r.received)} received · ${nf(r.sent)} sent${r.cosigned ? ` · ${nf(r.cosigned)} file${r.cosigned > 1 ? 's' : ''} co-signed` : ''}${r.receiptsGiven ? ` · ${nf(r.receiptsGiven)} receipt${r.receiptsGiven > 1 ? 's' : ''} given` : ''}${r.agreements ? ` · ${nf(r.agreements)} agreement${r.agreements > 1 ? 's' : ''} made` : ''}. The words are sealed; only who and when are public. ${r.key ? `<a class="ul" href="/messages#to=${esc(r.addr)}">Write to this address</a>` : ''}</p>
+      <h4>Messages</h4><p>${nf(r.received)} received · ${nf(r.sent)} sent${r.cosigned ? ` · ${nf(r.cosigned)} file${r.cosigned > 1 ? 's' : ''} co-signed` : ''}${r.receiptsGiven ? ` · ${nf(r.receiptsGiven)} receipt${r.receiptsGiven > 1 ? 's' : ''} given` : ''}${r.agreements ? ` · ${nf(r.agreements)} agreement${r.agreements > 1 ? 's' : ''} made` : ''}${r.witnessed ? ` · ${nf(r.witnessed)} photo${r.witnessed > 1 ? 's' : ''} witnessed` : ''}. The words are sealed; only who and when are public. ${r.key ? `<a class="ul" href="/messages#to=${esc(r.addr)}">Write to this address</a>` : ''}</p>
       <h4>Vouches</h4>${vouchBlock(r.vouch)}<p class="fine"><button class="ul" type="button" data-vfor="${esc(r.addr)}">Vouch for this address</button></p></div>`;
   }
   if (r.type === 'hash') {
-    const cs = (r.agree && r.agree.agreements.length ? agreementBlock(r.agree) : '') + (r.cosign && r.cosign.rows.length ? cosignBlock(r.cosign) : '');
+    const cs = (r.witness && r.witness.rows.length ? witnessBlock(r.witness) : '') + (r.agree && r.agree.agreements.length ? agreementBlock(r.agree) : '') + (r.cosign && r.cosign.rows.length ? cosignBlock(r.cosign) : '');
     if (!r.notes.length && cs) return `<div class="lk-res"><p class="mono note">${esc(r.hash)}</p>${cs}</div>`;
     return r.notes.length
       ? `<div class="lk-res">${okLi(true, `Recorded ${r.notes.length === 1 ? 'once' : r.notes.length + ' times'}`, r.hash)}<ul class="list">${r.notes.map((n) => noteLi(n, true)).join('')}</ul>${cs}</div>`
@@ -914,6 +923,7 @@ function lkRender(r) {
     : x.type === 'key' ? `<li><span class="grow"><b>Key</b> · ${x.valid ? 'fingerprint ' + esc(x.id) : 'proof does not check out'} · <span class="mono">${esc(B.short(x.owner))}</span><br><span class="mono">${esc(when(x.time))} · block ${nf(x.block)}</span></span>${txA(x.tx)}</li>`
     : x.type === 'cosign' ? `<li><span class="grow"><b>Co-sign</b> · by <span class="mono">${esc(B.short(x.from))}</span>${x.hash ? ` · file <a class="ul mono" href="/lookup#q=${esc(x.hash)}">${esc(x.hash.slice(0, 16))}…</a>` : ''}<br><span class="mono">${esc(when(x.time))} · block ${nf(x.block)}</span></span>${txA(x.tx)}</li>`
     : x.type === 'vouch' ? `<li><span class="grow"><b>${x.v?.kind === 'withdraw' ? 'Vouch withdrawn' : 'Vouch'}</b> · <span class="mono">${esc(B.short(x.from))} → ${esc(B.short(x.to))}</span>${x.v?.kind === 'vouch' ? `<br>“${esc(x.v.text)}”` : ''}<br><span class="mono">${esc(when(x.time))} · block ${nf(x.block)}</span></span>${txA(x.tx)}</li>`
+    : x.type === 'witness' ? `<li><span class="grow"><b>Witness</b> · by <span class="mono">${esc(B.short(x.from))}</span>${x.w ? ` · photo <a class="ul mono" href="/lookup#q=${esc(x.w.hash)}">${esc(x.w.hash.slice(0, 16))}…</a> · signed ${esc(when(x.w.t))} (device clock)` : ''}<br><span class="mono">${esc(when(x.time))} · block ${nf(x.block)}</span></span>${txA(x.tx)}</li>`
     : x.type === 'agreement' ? `<li><span class="grow"><b>Agreement</b> · set by <span class="mono">${esc(B.short(x.from))}</span>${x.a ? ` · ${x.a.signers.length} signer${x.a.signers.length > 1 ? 's' : ''} · file <a class="ul mono" href="/lookup#q=${esc(x.a.hash)}">${esc(x.a.hash.slice(0, 16))}…</a>` : ''}<br><span class="mono">${esc(when(x.time))} · block ${nf(x.block)}</span></span>${txA(x.tx)}</li>`
     : x.type === 'receipt' ? `<li><span class="grow"><b>Receipt</b>${x.r ? ' · ' + esc(x.r.status) : ''} · <span class="mono">${esc(B.short(x.from))} → ${esc(B.short(x.to))}</span>${x.r ? ` · for message <a class="ul mono" href="/lookup#q=${esc(x.r.tx)}">${esc(x.r.tx.slice(0, 12))}…</a>` : ''}<br><span class="mono">${esc(when(x.time))} · block ${nf(x.block)}</span></span>${txA(x.tx)}</li>`
     : `<li><span class="grow"><b>Message</b> · <span class="mono">${esc(B.short(x.from))} → ${esc(B.short(x.to))}</span> · ${nf(x.size)} bytes, sealed<br><span class="mono">${esc(when(x.time))} · block ${nf(x.block)}</span>${(x.receipts || []).map((c) => `<br>${c.valid ? '✓' : '✗'} receipt: ${esc(c.status)} · ${c.valid ? 'signed by the recipient’s ' + esc(c.key) + ' key' : 'does not check out'} · ${esc(when(c.time))}`).join('')}</span>${txA(x.tx)}</li>`).join('');
@@ -927,13 +937,14 @@ async function lkRun(q) {
     if ((await bookCheck()) === false && !/^0x[0-9a-fA-F]{64}$/.test(q)) { out.innerHTML = okLi(null, 'QuillBook is not deployed yet', 'There are no QuillBook records to look up. Older records still check by transaction hash.'); return; }
     const r = await B.lookup(q);
     if (r.type === 'address') r.vouch = await V.vouchesFor(r.addr).catch(() => null);
-    if (r.type === 'hash') { r.agree = await AG.agreements(r.hash).catch(() => null); r.cosign = r.agree ? r.agree.cosign : await CS.signers(r.hash).catch(() => null); }
+    if (r.type === 'hash') { r.agree = await AG.agreements(r.hash).catch(() => null); r.cosign = r.agree ? r.agree.cosign : await CS.signers(r.hash).catch(() => null); r.witness = await W.witnesses(r.hash).catch(() => null); }
     if (r.type === 'tx') for (const x of r.records) {
       if (x.type === 'message') x.receipts = await MS.receiptsFor(x).catch(() => []);
       if (x.type === 'cosign') x.hash = CS.readCosign(x.box)?.hash;
       if (x.type === 'receipt') x.r = MS.readReceipt(x.box);
       if (x.type === 'agreement') x.a = AG.readAgreement(x.box);
       if (x.type === 'vouch') x.v = V.readVouch(x.box);
+      if (x.type === 'witness') x.w = W.readWitness(x.box);
     }
     out.innerHTML = lkRender(r);
   } catch (e) { out.innerHTML = okLi(false, 'Could not look that up', e.message); }
@@ -1210,6 +1221,74 @@ $('#ag-sign').addEventListener('click', async () => {
   } catch (e) { st.classList.add('bad'); st.textContent = e.message || 'Cancelled.'; }
   finally { b.disabled = false; }
 });
+// ---------------- Quantum Witness (0.20) ----------------
+let wt = null; // { proof, hash, t, name, size }
+let wtUrl = null;
+function wtNeed() { $('#wt-need').classList.toggle('hide', !!(me && me.hashSk)); }
+async function wtTake(f) {
+  const t = Date.now(); // the moment it reached this page
+  if (!f) return;
+  wt = null; $('#wt-go').disabled = $('#wt-save').disabled = true; $('#wt-link').classList.add('hide');
+  const st = $('#wt-st'); st.className = 'nv-out'; st.textContent = '';
+  if (wtUrl) URL.revokeObjectURL(wtUrl); wtUrl = null;
+  if (/\.qqw$/i.test(f.name)) { // a proof signed earlier (here or with quill witness --sign): record it as it is
+    $('#wt-img').classList.add('hide'); $('#wt-prev').classList.remove('hide'); $('#wt-name').textContent = `${f.name} · ${kb(f.size)}`;
+    try {
+      const proof = await readFile(f), r = W.readProof(proof), c = W.checkProof(proof);
+      if (!c.dsaOk || !c.slhOk) throw new Error('This .qqw proof does not check out, so it can’t be recorded.');
+      wt = { proof, hash: r.hash, t: r.t, id: r.id, name: r.name, size: r.size };
+      $('#wt-meta').innerHTML = `✓ Proof for ${esc(r.name)} · signed ${esc(when(r.t))}<br>key ${esc(r.id)}<br>SHA-256 ${esc(r.hash)}`;
+      $('#wt-go').disabled = false; $('#wt-link').classList.remove('hide');
+    } catch (err) { $('#wt-meta').textContent = err.message; }
+    return;
+  }
+  const isImg = /^image\//.test(f.type);
+  if (isImg) { wtUrl = URL.createObjectURL(f); $('#wt-img').src = wtUrl; }
+  $('#wt-img').classList.toggle('hide', !isImg); $('#wt-prev').classList.remove('hide');
+  $('#wt-name').textContent = `${f.name} · ${kb(f.size)}`;
+  $('#wt-meta').textContent = 'Reading the file…';
+  try {
+    const bytes = await readFile(f);
+    if (!me || !me.hashSk) { $('#wt-meta').innerHTML = `SHA-256 ${esc(W.fileHash(bytes))}<br>Not signed: unlock your key first.`; wtNeed(); return; }
+    $('#wt-meta').textContent = 'Signing with ML-DSA-65 and SLH-DSA on this device…'; await tick();
+    const t0 = performance.now(), w = W.witness(me, bytes, { name: f.name, t }), ms = performance.now() - t0;
+    wt = { ...w, name: F.safeName(f.name), size: bytes.length };
+    $('#wt-meta').innerHTML = `✓ Signed twice in ${ms.toFixed(0)} ms · ${esc(when(t))}<br>key ${esc(me.id)}<br>SHA-256 ${esc(w.hash)}`;
+    $('#wt-go').disabled = $('#wt-save').disabled = false; $('#wt-link').classList.remove('hide');
+    st.textContent = 'Save the .qqw proof now: the SLH-DSA signature lives only in that file. Then record it on chain.';
+  } catch (err) { $('#wt-meta').textContent = err.message; }
+}
+$('#wt-cam').addEventListener('change', (e) => wtTake(e.target.files[0]));
+dropZone($('#wt-drop'), $('#wt-file'));
+$('#wt-file').addEventListener('change', (e) => wtTake(e.target.files[0]));
+$('#wt-save').addEventListener('click', () => { if (!wt) return; const n = wt.name + W.EXT; saveBytes(wt.proof, n); $('#wt-st').textContent = `Saved ${n} (${kb(wt.proof.length)}). Keep it next to the photo.`; });
+$('#wt-link').addEventListener('click', () => wt && copy(base() + 'lookup#q=' + wt.hash, 'Check link copied. Anyone with it sees the witness record.'));
+$('#wt-go').addEventListener('click', async () => {
+  if (!me) return nav('/keys');
+  if (!wt) return;
+  const b = $('#wt-go'), st = $('#wt-st'); b.disabled = true; st.className = 'nv-out';
+  try {
+    st.textContent = 'Checking your published key and simulating…';
+    const p = await W.prepareWitness(me, wt.proof);
+    const h = await sendStep(p, st, '');
+    st.classList.add('ok'); st.innerHTML = `<b>Recorded.</b> ${esc(B.short(p.owner))} witnessed this photo with key ${esc(me.id)}, signed ${esc(when(p.t))}. ${txA(h)}`;
+  } catch (e) { st.classList.add('bad'); st.textContent = e.message || 'Cancelled.'; }
+  finally { b.disabled = false; }
+});
+let wcFile = null, wcProof = null;
+dropZone($('#wc-fdrop'), $('#wc-file')); dropZone($('#wc-pdrop'), $('#wc-proof'));
+async function wcRun() {
+  const out = $('#wc-out'); if (!wcFile) { out.innerHTML = ''; return; }
+  out.innerHTML = '<p class="mono note">Hashing on this device, then reading Robinhood Chain…</p>';
+  try {
+    const bytes = await readFile(wcFile), h = W.fileHash(bytes);
+    let off = null; if (wcProof) off = W.checkProof(wcProof, bytes);
+    const s = await W.witnesses(h, fetch, off && off.fileOk ? wcProof : null);
+    out.innerHTML = witnessBlock(s, off) + (s.rows.length ? '' : okLi(null, 'No witness record of this photo on chain', h));
+  } catch (e) { out.innerHTML = okLi(false, 'Could not check', e.message); }
+}
+$('#wc-file').addEventListener('change', (e) => { wcFile = e.target.files[0] || null; $('#wc-fname').textContent = wcFile ? `${wcFile.name} · ${kb(wcFile.size)}` : '1 · The photo'; wcRun(); });
+$('#wc-proof').addEventListener('change', async (e) => { const f = e.target.files[0]; wcProof = f ? await readFile(f) : null; $('#wc-pname').textContent = f ? f.name : '2 · Its .qqw proof (optional, checks SLH-DSA too)'; wcRun(); });
 // ---------------- Quantum Vouch (0.19) ----------------
 let vcMine = null;
 $('#vc-presets').innerHTML = V.PRESETS.map((t, i) => `<button class="vc-p" type="button" data-vp="${i}">${esc(t)}</button>`).join('');
@@ -1335,7 +1414,7 @@ $('#vo-save').addEventListener('click', () => { if (voOpened) saveBytes(voOpened
 dropZone($('#sg-drop'), $('#sg-file')); dropZone($('#sc-fdrop'), $('#sc-file')); dropZone($('#sc-sdrop'), $('#sc-sig'));
 let sgFile = null, scFile = null, scSig = null;
 function renderSign() {
-  $('#sg-need').classList.toggle('hide', !!me);
+  $('#sg-need').classList.toggle('hide', !!me); wtNeed();
   $('#sg-go').disabled = !me || !sgFile || sgFile.size > G.MAX;
 }
 $('#sg-file').addEventListener('change', (e) => {

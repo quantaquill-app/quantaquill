@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.20.0 — 2026-12-07
+
+**Quantum Witness.** Every photo, signed twice.
+
+- On the Signer page, **Quantum Witness**: press *Take a photo* (it opens the camera on a phone) or choose a file. The moment it reaches the page it is signed on the device, with no network and no wallet: SLH-DSA-SHA2-128f signs the photo's SHA-256 and the time (this device's clock), and ML-DSA-65 signs that plus the hash of the SLH-DSA signature, so both post-quantum signatures cover it.
+- **The .qqw proof**: `"QQW1"` | header (name, size, SHA-256, time, key card) | ML-DSA-65 signature | SLH-DSA signature, about 25 KB. It checks offline with the photo alone.
+- **Record on chain**: one 0 ETH QuillBook record to the file's address (0.16): `"QQW1"` || SHA-256 || time (8 bytes) || SHA-256 of the SLH-DSA signature || ML-DSA-65 signature (3,385 bytes). The SLH-DSA signature (17,088 bytes) is larger than a QuillBook record allows, so only its hash is on chain and the signature stays in the .qqw. It needs your published key. A .qqw signed earlier, here or with the CLI, can be dropped on the card and recorded as it is.
+- **Check a photo**: drop the photo to see every witness record of it: who recorded it, the key that signed and how it stood at that block, the time it claims and the block time. Add the .qqw and the SLH-DSA signature is checked too, against the record and the signer's published key. A device time later than the block is flagged.
+- A record copied under another address, with the time changed, or signed after the key was revoked does not count. One record per address for the same signing.
+- **Honest limits**, on the page: it proves this exact file was signed by that key at the time shown and existed unchanged by the block time. It does not prove what the scene was, or that the photo came straight from a camera. The signing time comes from the signer's device; the block time is the one the chain stands behind.
+- Quantum Lookup: a file or hash shows its witness records; a witness transaction names the photo and the time; address lookups count photos witnessed. Witness records are kept out of the Messages inbox.
+- **CLI 0.20.0**: `quill witness <file> [proof.qqw]` checks the records (and SLH-DSA with the .qqw); `quill witness <file> --sign` signs offline and writes `<file>.qqw`. The CLI still never sends transactions.
+- New FAQ entry: What is Witness?
+- Tests: signed twice and checked offline, a changed photo, time or SLH-DSA signature, recorded and found by the file, SLH-DSA checked from the .qqw, key checks, copied, edited and revoked records, a device clock ahead of the block (79 tests in total).
+
 ## 0.19.0 — 2026-12-07
 
 **Quantum Vouch.** Say who you trust, and sign it.

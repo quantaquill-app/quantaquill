@@ -27,9 +27,9 @@ const sig = (s) => hx(keccak_256(te.encode(s)));
 export const TOPIC = { key: '0x' + sig('Key(address,bytes)'), note: '0x' + sig('Note(address,bytes4,bytes32)'), message: '0x' + sig('Message(address,address,bytes)') };
 const SEL = { key: sig('publishKey(bytes)').slice(0, 8), note: sig('note(bytes4,bytes32)').slice(0, 8), send: sig('send(address,bytes)').slice(0, 8) };
 export const MAX_BOX = 16384;
-// send() boxes that are not sealed messages: a co-sign (0.16, "QQS1") or a receipt (0.17, "QQK1"). Both are signed
-// statements in the clear; see src/cosign.js and src/messages.js.
-export const boxKind = (b) => (b.length > 4 && b[0] === 0x51 && b[1] === 0x51 && b[3] === 0x31 ? (b[2] === 0x53 ? 'cosign' : b[2] === 0x4b ? 'receipt' : b[2] === 0x41 ? 'agreement' : b[2] === 0x56 ? 'vouch' : 'message') : 'message');
+// send() boxes that are not sealed messages: a co-sign (0.16, "QQS1"), a receipt (0.17, "QQK1"), an agreement (0.18,
+// "QQA1"), a vouch (0.19, "QQV1") or a witness (0.20, "QQW1"). All are signed statements in the clear.
+export const boxKind = (b) => (b.length > 4 && b[0] === 0x51 && b[1] === 0x51 && b[3] === 0x31 ? (b[2] === 0x53 ? 'cosign' : b[2] === 0x4b ? 'receipt' : b[2] === 0x41 ? 'agreement' : b[2] === 0x56 ? 'vouch' : b[2] === 0x57 ? 'witness' : 'message') : 'message');
 
 export const isAddr = (s) => /^0x[0-9a-fA-F]{40}$/.test(String(s).trim());
 export const isHash = (s) => /^(0x)?[0-9a-fA-F]{64}$/.test(String(s).trim());
@@ -209,7 +209,7 @@ export async function byAddress(addr, f = fetch) {
   ]);
   const t = await times(notes, f), kinds = (ls) => ls.map((l) => boxKind(logBytes(l.data)));
   const ki = kinds(inbox), ko = kinds(sent), n = (a, k) => a.filter((x) => x === k).length;
-  return { addr: a, key, notes: notes.map((l) => parseNote(l, t)).reverse(), received: n(ki, 'message'), sent: n(ko, 'message'), cosigned: n(ko, 'cosign'), receiptsGiven: n(ko, 'receipt'), receiptsGot: n(ki, 'receipt'), agreements: n(ko, 'agreement') };
+  return { addr: a, key, notes: notes.map((l) => parseNote(l, t)).reverse(), received: n(ki, 'message'), sent: n(ko, 'message'), cosigned: n(ko, 'cosign'), receiptsGiven: n(ko, 'receipt'), receiptsGot: n(ki, 'receipt'), agreements: n(ko, 'agreement'), witnessed: n(ko, 'witness') };
 }
 // A hash: every notary or claim record of it, by anyone.
 export async function byHash(hash, f = fetch) {
