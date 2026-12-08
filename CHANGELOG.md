@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.24.0 — 2026-12-08
+
+**Backup Key and Status.** A second, hash-based key for your key, and a live status page.
+
+- On the Keys page, **Backup key**: a second signing key, SLH-DSA-SHA2-128s (FIPS 205), made from your same recovery code. Two 0 ETH QuillBook records: your key vouches for the backup key (`QQE1`, ML-DSA-65), and the backup key signs for itself (`QQB1`). Each is simulated, then signed in your wallet. Only the first backup key for a key counts.
+- **Rotation with the backup key**: when the old key has a backup key on chain, a key change takes three steps. The old key signs the new one over with ML-DSA-65 (`QQR1`) and with its backup key (`QQR2`), then the new key is published.
+- **Lookup** shows the backup key, how each key change was signed (ML-DSA, its backup key, or both) and how many key changes still check out with hash signatures alone, if ML-DSA is ever broken.
+- **Quantum Security**: a tenth check, *Hash-based backup key on chain* (5 points).
+- **Status page** (/status): live checks from your browser, every 60 seconds while it is open. Robinhood Chain RPC (chain id, latest block, its age, response time), the QuillBook contract (its code on chain matches, byte for byte, the code compiled from contracts/QuillBook.sol), and the QUILL token contract (symbol, decimals, total supply). A self-test of the post-quantum code on this device (SHA3-256, X-Wing, ML-DSA-65, SLH-DSA). An **On chain** card with every contract address, explorer links and this site's version. No server, so no history and no uptime number.
+- **CLI 0.24.0**: `quill status` runs the same chain checks and self-test. `quill history` and `quill lookup` show backup keys; `quill history --hash-only` reads the key history counting only SLH-DSA links.
+- Records: see docs/format.md. Trust notes: docs/threat-model.md.
+- **Honest limits**: a backup key protects key changes signed with it, not keys that never had one. It cannot stop someone with your wallet from publishing a new key; readers see that change as unlinked.
+- New FAQ entries: What is a backup key? What does the Status page check?
+- Tests: adding a backup key, a wallet-only backup refused, rotation linked by the backup key in hash-only mode, only the first backup counting, chain checks against a fake RPC, a wrong contract code, and the self-test (99 tests in total).
+
 ## 0.23.0 — 2026-12-08
 
 **Quantum Security.** How quantum-safe are you? One score from 0 to 100.

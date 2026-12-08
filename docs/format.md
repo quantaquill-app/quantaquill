@@ -104,6 +104,29 @@ A seal counts when its signature or pass checks out and it is the first by that 
 
 Opening code: `qql1:` + base64url(JSON `{v:1, topic, opens, salt, text}`). Keep it private until you open.
 
+## Backup key records `QQE1`, `QQB1`, `QQR2` (0.24+)
+
+Backup key: SLH-DSA-SHA2-128s (FIPS 205), seed = HKDF-SHA3-256(recovery seed, salt `qsafe/v1`, info `slh-dsa-128s-backup`, 48 bytes). Shown as `B-XXXX-XXXX-XXXX-XXXX`. Signature 7856 bytes. `SHA3(card)` is SHA3-256 of the 3200-byte key card.
+
+All three are QuillBook `publishKey` records from the owner's address:
+
+    endorse        "QQE1" | SHA3(card) (32) | backup public key (32) | ML-DSA-65 signature by the card's key       3377 bytes
+    backup         "QQB1" | SHA3(card) (32) | backup public key (32) | SLH-DSA-128s signature by the backup key   7924 bytes
+    backup rotate  "QQR2" | SHA3(old card) (32) | SHA3(new card) (32) | SLH-DSA-128s signature by the old card's backup key   7924 bytes
+
+Signed messages, each followed by the two 32-byte fields of its record:
+
+    quantaquill.endorse-backup/v1\nchain:4663\nowner:<address, lowercase>\n
+    quantaquill.backup/v1\nchain:4663\nowner:<address>\n
+    quantaquill.rotate-backup/v1\nchain:4663\nowner:<address>\n
+
+Rules (readers enforce them; the contract stores nothing):
+
+- A backup key counts for a card when both its endorse and backup records are on chain, after the card was published and before it was revoked. The first pair to complete wins; later ones are shown as ignored. Its time is the later of the two records.
+- The endorse record is what stops someone with only the wallet from attaching a backup key of their own: it needs the card's ML-DSA key.
+- A `QQR2` counts for a key change when it names the old and new card, is signed by the old card's counted backup key, comes after that backup counted, and comes before the old card was revoked.
+- A key change is linked if its `QQR1` (ML-DSA) or its `QQR2` (SLH-DSA) checks out. In hash-only mode (`quill history --hash-only`), only `QQR2` links count: this is the history as it would read if ML-DSA were broken.
+
 ## Size
 
 ```

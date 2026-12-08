@@ -20,6 +20,10 @@
 - **The model download.** Weights come from Hugging Face once and are cached. That request reveals that you use the AI, not what you ask it.
 - **AI mistakes.** Small on-device models can be wrong. Crypto answers are checked against the app's own FAQ; other answers are not.
 
+- **A backup key you never added.** The hash-based backup key (0.24) only helps for keys that have one on chain before a break. Key changes made without it rest on ML-DSA-65 alone.
+- **Wallet-only key changes if ML-DSA is broken.** A backup key proves key changes signed with it. It does not stop someone holding your wallet from publishing a new key; readers then see a key change with no valid link.
+- **The Status page.** It reports what your browser found at that moment. It keeps no history and cannot tell you about outages it did not see.
+
 ## Not yet done
 
 - Independent audit.

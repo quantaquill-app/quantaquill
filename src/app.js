@@ -20,6 +20,7 @@ import * as W from './witness.js';
 import * as R from './release.js';
 import * as TS from './timeseal.js';
 import * as SE from './security.js';
+import * as ST from './status.js';
 import { BYTECODE as BOOK_CODE } from './quillbook.js';
 
 const $ = (s) => document.querySelector(s);
@@ -123,6 +124,7 @@ function show(v, after) {
   if (me && v === 'vault') renderVault();
   if (v === 'sign') renderSign();
   if (v === 'lookup') renderLookup();
+  if (v === 'status') renderStatus(); else stopStatus();
   if (me && v === 'messages') renderMessages();
   if (v === 'check') setTimeout(() => $('#qs-in').focus({ preventScroll: true }), 50);
   if (after) after();
@@ -885,6 +887,27 @@ $('#nv-go').addEventListener('click', async () => {
       : `<b>No match.</b> ${esc(v.why)}${v.onchain ? `<br><span class="mono">file ${esc(nvHash)}<br>chain ${esc(v.onchain)}</span>` : ''}`;
   } catch (e) { out.classList.add('bad'); out.textContent = e.message; }
 });
+// ---------------- Status (0.24) ----------------
+let stTimer = null, stPq = false;
+const stState = (c) => (c.state === 'ok' ? true : c.state === 'bad' ? false : null);
+async function stRun() {
+  const out = $('#st-out'), b = $('#st-go'); b.disabled = true;
+  try {
+    const rs = await ST.chainChecks();
+    out.innerHTML = rs.map((c) => okLi(stState(c), c.label, c.detail)).join('');
+    const bad = rs.filter((c) => c.state === 'bad').length, warn = rs.filter((c) => c.state === 'warn').length;
+    $('#st-when').textContent = `${bad ? `${bad} not working` : warn ? `${warn} to look at` : 'All working'} · checked ${new Date().toLocaleTimeString()}`;
+  } catch (e) { out.innerHTML = okLi(false, 'Could not run the checks', e.message); }
+  finally { b.disabled = false; }
+}
+function renderStatus() {
+  $('#st-ca').innerHTML = ST.CONTRACTS.map((c) => `<p class="vline"><b>${esc(c.name)}</b><br><span class="mono">${esc(c.addr)}</span> <button class="chip" type="button" data-copy="${esc(c.addr)}">Copy</button> <a class="ul" href="${esc(B.CHAIN.explorer)}/address/${esc(c.addr)}" target="_blank" rel="noopener">explorer</a><br><span class="fine">${esc(c.what)}</span></p>`).join('');
+  fetch('/build.json', { cache: 'no-store' }).then((r) => r.json()).then((j) => { $('#st-ver').textContent = `This site: Quantaquill ${j.version} · ${Object.keys(j.files).length} files listed with their SHA-256 in /build.json`; }).catch(() => { $('#st-ver').textContent = ''; });
+  stRun(); clearInterval(stTimer); stTimer = setInterval(() => { if (!document.hidden) stRun(); }, 60000);
+  if (!stPq) { stPq = true; setTimeout(() => { const r = ST.selfTest(); $('#st-pq').innerHTML = r.map((c) => okLi(stState(c), c.label, `${c.detail} · ${c.ms} ms`)).join(''); }, 120); }
+}
+function stopStatus() { clearInterval(stTimer); stTimer = null; }
+$('#st-go').addEventListener('click', stRun);
 // ---------------- Quantum Lookup (0.12) ----------------
 let bookLive = null;
 async function bookCheck() { if (bookLive !== true) bookLive = await B.deployed().catch(() => null); $('#lk-deploy').classList.toggle('hide', bookLive !== false); return bookLive; }
@@ -893,15 +916,19 @@ const txA = (h) => `<a class="ul" href="${esc(B.txLink(h))}" target="_blank" rel
 const kindLabel = (n) => ({ notary: 'Notary', claim: 'Claim' }[n.name] || 'Record ' + n.kind);
 const noteLi = (n, who) => `<li><span class="grow"><b>${kindLabel(n)}</b> · <span class="mono">${esc(n.hash.slice(0, 16))}…${esc(n.hash.slice(-6))}</span>${who ? ` · by <span class="mono">${esc(B.short(n.by))}</span>` : ''}${n.legacy ? ' · before 0.12' : ''}<br><span class="mono">${esc(when(n.time))} · block ${nf(n.block)}</span></span>${txA(n.tx)}</li>`;
 const linkLabel = { first: 'first key', linked: '✓ signed over by the key before it', wallet: 'published by the wallet only, not signed over', same: 'published again' };
+const linkHow = (x) => x.links?.dsa && x.links?.slh ? ' (ML-DSA and its backup key)' : x.links?.slh ? ' (by its backup key, SLH-DSA)' : '';
 function keyBlock(k) {
   if (!k) return okLi(null, 'No Quantaquill key published', 'This address can’t receive Quantum Messages until it publishes one.');
   const h = k.history, rv = k.revoked;
   const head = rv
     ? okLi(false, 'Key revoked', `fingerprint ${k.id} · revoked ${when(rv.time)}${rv.signed ? ', signed by the key itself' : ', by the wallet only'}`) + '<p class="fine">Nothing can be sealed to this address until it publishes a new key.</p>'
-    : okLi(true, 'Published Quantaquill key', `fingerprint ${k.id} · hash key ${k.hashId} · ${when(k.time)} · block ${nf(k.block)}`) + `<p class="fine">Quantum Messages can be sealed to this key. ${txA(k.tx)}</p>`;
+    : okLi(true, 'Published Quantaquill key', `fingerprint ${k.id} · hash key ${k.hashId} · ${when(k.time)} · block ${nf(k.block)}`) + `<p class="fine">Quantum Messages can be sealed to this key. ${txA(k.tx)}</p>`
+      + (k.backup ? okLi(true, 'Backup key on chain', `${k.backup.id} · SLH-DSA (FIPS 205) · vouched for by this key · ${when(k.backup.time)}`) : okLi(null, 'No backup key on chain', 'This key rests on ML-DSA alone.'));
+  const changes = h.keys.filter((x) => x.linked !== 'first' && x.linked !== 'same'), hashOk = changes.filter((x) => x.links?.slh).length;
+  const hashLine = changes.length ? `<p class="fine">If ML-DSA is ever broken: ${hashOk} of ${changes.length} key change${changes.length > 1 ? 's' : ''} still check${changes.length === 1 && hashOk === 1 ? 's' : ''} out with hash signatures alone.</p>` : '';
   if (h.keys.length < 2 && !h.revocations) return head;
-  const rows = h.keys.slice().reverse().map((x) => `<li><span class="grow"><b class="mono">${esc(x.id)}</b> · ${esc(linkLabel[x.linked])}${x.revoked ? ` · <span class="bad">revoked ${esc(when(x.revoked.time))}${x.revoked.signed ? ' by the key' : ' by the wallet'}</span>` : ''}<br><span class="mono">${esc(when(x.time))} · block ${nf(x.block)}</span></span>${txA(x.tx)}</li>`).join('');
-  return head + `<h4>Key history</h4><ul class="list">${rows}</ul><p class="fine">Signatures are checked against this history: a message signed with an earlier key counts if it was sent before that key was revoked.</p>`;
+  const rows = h.keys.slice().reverse().map((x) => `<li><span class="grow"><b class="mono">${esc(x.id)}</b> · ${esc(linkLabel[x.linked] + (x.linked === 'linked' ? linkHow(x) : ''))}${x.backup ? ' · backup key ' + esc(x.backup.id) : ''}${x.revoked ? ` · <span class="bad">revoked ${esc(when(x.revoked.time))}${x.revoked.signed ? ' by the key' : ' by the wallet'}</span>` : ''}<br><span class="mono">${esc(when(x.time))} · block ${nf(x.block)}</span></span>${txA(x.tx)}</li>`).join('');
+  return head + `<h4>Key history</h4><ul class="list">${rows}</ul>${hashLine}<p class="fine">Signatures are checked against this history: a message signed with an earlier key counts if it was sent before that key was revoked.</p>`;
 }
 const csLabel = { current: '✓ signed with their current key', earlier: '✓ signed with an earlier key of theirs, before they rotated', revoked: '✗ signed after that key was revoked' };
 function cosignBlock(c) {
@@ -955,6 +982,9 @@ function lkRender(r) {
   }
   const rows = r.records.map((x) => x.type === 'note' ? noteLi(x, true)
     : x.type === 'rotate' ? `<li><span class="grow"><b>Key rotation</b> · <span class="mono">${esc(B.short(x.owner))}</span> · old key signs over to a new one<br><span class="mono">${esc(when(x.time))} · block ${nf(x.block)}</span></span>${txA(x.tx)}</li>`
+    : x.type === 'backup' ? `<li><span class="grow"><b>Backup key</b> · <span class="mono">${esc(B.short(x.owner))}</span> · ${esc(x.id)} signs for itself (SLH-DSA)<br><span class="mono">${esc(when(x.time))} · block ${nf(x.block)}</span></span>${txA(x.tx)}</li>`
+    : x.type === 'endorse' ? `<li><span class="grow"><b>Backup key vouched for</b> · <span class="mono">${esc(B.short(x.owner))}</span> · the key vouches for ${esc(x.id)} (ML-DSA)<br><span class="mono">${esc(when(x.time))} · block ${nf(x.block)}</span></span>${txA(x.tx)}</li>`
+    : x.type === 'rotate2' ? `<li><span class="grow"><b>Key rotation, backup key</b> · <span class="mono">${esc(B.short(x.owner))}</span> · the old key’s backup key signs over to a new key (SLH-DSA)<br><span class="mono">${esc(when(x.time))} · block ${nf(x.block)}</span></span>${txA(x.tx)}</li>`
     : x.type === 'revoke' ? `<li><span class="grow"><b>Key revoked</b> · <span class="mono">${esc(B.short(x.owner))}</span> · ${x.signed ? 'signed by the key' : 'by the wallet only'}<br><span class="mono">${esc(when(x.time))} · block ${nf(x.block)}</span></span>${txA(x.tx)}</li>`
     : x.type === 'key' ? `<li><span class="grow"><b>Key</b> · ${x.valid ? 'fingerprint ' + esc(x.id) : 'proof does not check out'} · <span class="mono">${esc(B.short(x.owner))}</span><br><span class="mono">${esc(when(x.time))} · block ${nf(x.block)}</span></span>${txA(x.tx)}</li>`
     : x.type === 'cosign' ? `<li><span class="grow"><b>Co-sign</b> · by <span class="mono">${esc(B.short(x.from))}</span>${x.hash ? ` · file <a class="ul mono" href="/lookup#q=${esc(x.hash)}">${esc(x.hash.slice(0, 16))}…</a>` : ''}<br><span class="mono">${esc(when(x.time))} · block ${nf(x.block)}</span></span>${txA(x.tx)}</li>`
@@ -1108,6 +1138,9 @@ $('#ms-load').addEventListener('click', async () => {
 
 // ---------------- Quantum Key Rotation (0.15) ----------------
 function renderRot() {
+  // the backup key is derived from the seed; making it takes a moment, so it is shown just after the page draws
+  $('#bk-id').textContent = 'Your backup key: working it out from your key…';
+  setTimeout(() => { if (me) $('#bk-id').textContent = `Your backup key: ${B.backupKey(me).id} · SLH-DSA-SHA2-128s · from your recovery code`; }, 30);
   const ks = data.oldKeys || [], n = ks.length;
   $('#rot-info').textContent = n ? `This device keeps ${n} earlier key${n > 1 ? 's' : ''} (${ks.map((k) => k.id.slice(0, 9)).join(', ')}) to open what was sealed to ${n > 1 ? 'them' : 'it'}. Last rotation: ${when(ks[n - 1].at)}.` : 'No earlier keys on this device.';
 }
@@ -1132,9 +1165,13 @@ async function publishFlow(b, st) {
     const old = cur && !cur.revoked ? (me.old || []).find((k) => k.id === cur.id) : null;
     if (old) {
       const nh = C.hex(B.cardHash(me.card)), done = cur.history.certs.some((c) => c.from === cur.hash && c.to === nh);
-      if (!done) await sendStep(await MS.prepareRotation(old, me, { from }), st, 'Step 1 of 2 · your old key signs the new one over.');
-      const h = await sendStep(await MS.prepareKey(me, { from }), st, 'Step 2 of 2 · publish the new key.');
-      st.classList.add('ok'); st.innerHTML = `<b>Rotated.</b> ${esc(B.short(from))} now has key ${esc(me.id)}, signed over by ${esc(old.id)}. New messages are sealed to the new key. ${txA(h)}`;
+      // 0.24: if the old key has its backup key on chain, that backup key signs the new key over as well
+      const withBk = !!cur.backup && B.backupKey(old).id === cur.backup.id, bkDone = (cur.history.certs2 || []).some((c) => c.from === cur.hash && c.to === nh);
+      const n = withBk ? 3 : 2;
+      if (!done) await sendStep(await MS.prepareRotation(old, me, { from }), st, `Step 1 of ${n} · your old key signs the new one over.`);
+      if (withBk && !bkDone) { st.textContent = 'Signing with your old backup key (SLH-DSA), a second or two…'; await sendStep(await MS.prepareBackupRotation(old, me, { from }), st, `Step 2 of ${n} · your old backup key signs the new one over too.`); }
+      const h = await sendStep(await MS.prepareKey(me, { from }), st, `Step ${n} of ${n} · publish the new key.`);
+      st.classList.add('ok'); st.innerHTML = `<b>Rotated.</b> ${esc(B.short(from))} now has key ${esc(me.id)}, signed over by ${esc(old.id)}${withBk ? ' and by its backup key' : ''}. New messages are sealed to the new key. Next: add a backup key for the new key below. ${txA(h)}`;
       return;
     }
     if (cur && !cur.revoked && !confirm(`${B.short(from)} already has another key published (${cur.id}), and it is not one of yours on this device, so it can't sign over to your key. Publish yours anyway? Lookup will show the change as made by the wallet only.`)) { st.textContent = 'Kept the key that is published.'; return; }
@@ -1168,6 +1205,20 @@ $('#rot-go').addEventListener('click', async () => {
   finally { b.disabled = false; }
 });
 $('#rot-pub').addEventListener('click', () => publishFlow($('#rot-pub'), $('#rot-st')));
+// 0.24 Backup key: two records, prepared and simulated, each signed in your wallet
+$('#bk-go').addEventListener('click', async () => {
+  if (!me) return nav('/keys');
+  const b = $('#bk-go'), st = $('#bk-st'); b.disabled = true; st.className = 'nv-out'; st.textContent = 'Connecting your wallet…';
+  try {
+    const from = await B.account();
+    st.textContent = 'Reading the key history of this address and signing with your backup key (SLH-DSA), a second or two…';
+    const p = await MS.prepareBackup(me, { from }), n = p.steps.length;
+    let h = null;
+    for (const [i, x] of p.steps.entries()) h = await sendStep(x, st, `Step ${i + 1} of ${n} · ${x.step === 'endorse' ? 'your key vouches for the backup key.' : 'the backup key signs for itself.'}`);
+    st.classList.add('ok'); st.innerHTML = `<b>Backup key added.</b> Key ${esc(me.id)} on ${esc(B.short(from))} now has backup key ${esc(p.backupId)} on chain. Lookup shows it, and your key history now checks out with hash signatures too. ${h ? txA(h) : ''}`;
+  } catch (e) { st.classList.add('bad'); st.textContent = e.message || 'Cancelled.'; }
+  finally { b.disabled = false; }
+});
 $('#rev-go').addEventListener('click', async () => {
   if (!me) return nav('/keys');
   const b = $('#rev-go'), st = $('#rot-st'); b.disabled = true; st.className = 'nv-out'; st.textContent = 'Connecting your wallet…';

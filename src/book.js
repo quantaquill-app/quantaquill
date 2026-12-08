@@ -8,7 +8,9 @@
 //   Message(to, from, box)  an envelope sealed in the browser to the recipient's key. Only ciphertext.
 // Everything is read with eth_getLogs on the public RPC. Every write is prepared, simulated, then you sign.
 import { keccak_256, sha3_256 } from '@noble/hashes/sha3.js';
+import { hkdf } from '@noble/hashes/hkdf.js';
 import { ml_dsa65 as dsa } from '@noble/post-quantum/ml-dsa.js';
+import { slh_dsa_sha2_128s as slhs } from '@noble/post-quantum/slh-dsa.js';
 import { fingerprint, hashId } from './crypto.js';
 
 export const RPC = 'https://rpc.mainnet.chain.robinhood.com';
@@ -105,9 +107,56 @@ export function revokePayload(card, owner, signer = null) {
   if (!same(sha3_256(signer.card), h)) throw new Error('That is not the key being revoked.');
   return cat(XTAG, h, new Uint8Array([1]), dsa.sign(revMsg(owner, h), signer.sigSk));
 }
+// ---------- Quantum Backup Key (0.24, pure) ----------
+// A second, hash-based signing key for each key card: SLH-DSA-SHA2-128s (FIPS 205), derived from the same seed.
+// SLH-DSA rests only on hash functions, so it does not share a weakness with ML-DSA (lattices). If ML-DSA is ever
+// broken, the key history can still be checked with SLH-DSA alone. Its signatures are 7,856 bytes, so each record
+// fits the contract's 8,192-byte limit in full: nothing is kept off chain.
+//   endorse       "QQE1" || SHA3(card) || backup public key (32) || ML-DSA-65 sig by the card's own key        3377 bytes
+//   backup        "QQB1" || SHA3(card) || backup public key (32) || SLH-DSA-128s sig by that backup key        7924 bytes
+//   backup rotate "QQR2" || SHA3(old card) || SHA3(new card) || SLH-DSA-128s sig by the OLD card's backup key  7924 bytes
+// Adding a backup key takes two records, endorse + backup: the card's ML-DSA key vouches for the backup key, and the
+// backup key signs for itself. So someone who only holds the wallet key can't attach a backup key of their own.
+// Rules, checked by every reader (the contract only stores the bytes):
+//   - a backup counts once both records are on chain, after that card was published from the same address and
+//     before it was revoked;
+//   - the first backup to complete for a card is the one that counts; later ones are ignored, so a backup key can't be
+//     swapped out later, even by someone who one day breaks ML-DSA or the wallet's ECDSA key;
+//   - a backup rotate counts only if the old card's backup was complete before it, and before the old card was revoked.
+const BTAG = te.encode('QQB1'), R2TAG = te.encode('QQR2'), ETAG = te.encode('QQE1'), BSIG = 7856, BREC = 4 + 32 + 32 + BSIG, EREC = 4 + 32 + 32 + PROOF;
+const eMsg = (owner, h, bpk) => cat(te.encode(`quantaquill.endorse-backup/v1\nchain:${CHAIN.id}\nowner:${owner.toLowerCase()}\n`), h, bpk);
+const bMsg = (owner, h, bpk) => cat(te.encode(`quantaquill.backup/v1\nchain:${CHAIN.id}\nowner:${owner.toLowerCase()}\n`), h, bpk);
+const r2Msg = (owner, oldH, newH) => cat(te.encode(`quantaquill.rotate-backup/v1\nchain:${CHAIN.id}\nowner:${owner.toLowerCase()}\n`), oldH, newH);
+// The backup key of an identity: derived from its seed, so the recovery code brings it back too. Cached on `me`.
+export function backupKey(me) {
+  if (!me?.seed) throw new Error('Unlock your key first.');
+  if (!me._bk) { const k = slhs.keygen(hkdf(sha3_256, me.seed, te.encode('qsafe/v1'), te.encode('slh-dsa-128s-backup'), 48)); me._bk = { pk: k.publicKey, sk: k.secretKey, id: backupId(k.publicKey) }; }
+  return me._bk;
+}
+export const backupId = (pk) => 'B-' + hx(sha3_256(pk)).slice(0, 16).toUpperCase().match(/.{4}/g).join('-');
+export function endorsePayload(me, owner) {
+  if (!me?.card || me.card.length !== CARD) throw new Error('This key is from before 0.7. Make a new key first.');
+  const k = backupKey(me), h = sha3_256(me.card);
+  return cat(ETAG, h, k.pk, dsa.sign(eMsg(owner, h, k.pk), me.sigSk));
+}
+export function backupPayload(me, owner) {
+  if (!me?.card || me.card.length !== CARD) throw new Error('This key is from before 0.7. Make a new key first.');
+  const k = backupKey(me), h = sha3_256(me.card);
+  return cat(BTAG, h, k.pk, slhs.sign(bMsg(owner, h, k.pk), k.sk));
+}
+export function backupRotatePayload(oldKey, newCard, owner) {
+  if (!oldKey?.card || oldKey.card.length !== CARD || newCard?.length !== CARD) throw new Error('Both keys need to be from 0.7 or later.');
+  const oh = sha3_256(oldKey.card), nh = sha3_256(newCard);
+  if (same(oh, nh)) throw new Error('The new key is the same as the old one.');
+  return cat(R2TAG, oh, nh, slhs.sign(r2Msg(owner, oh, nh), backupKey(oldKey).sk));
+}
+const vfyS = (sig, msg, pk) => { try { return slhs.verify(sig, msg, pk); } catch { return false; } };
 const tagged = (p, tag) => same(p.subarray(0, 4), tag);
 export function readRecord(owner, payload) {
   if (payload.length === CARD + PROOF) { const k = readKey(owner, payload); return k ? { type: 'key', ...k, hash: sha3_256(k.card) } : null; }
+  if (payload.length === BREC && tagged(payload, BTAG)) { const h = payload.slice(4, 36), pk = payload.slice(36, 68); return vfyS(payload.subarray(68), bMsg(owner, h, pk), pk) ? { type: 'backup', of: h, pk, id: backupId(pk) } : null; }
+  if (payload.length === EREC && tagged(payload, ETAG)) return { type: 'endorse', of: payload.slice(4, 36), pk: payload.slice(36, 68), sig: payload.slice(68) };
+  if (payload.length === BREC && tagged(payload, R2TAG)) return { type: 'rotate2', from: payload.slice(4, 36), to: payload.slice(36, 68), sig: payload.slice(68) };
   if (payload.length === ROT && tagged(payload, RTAG)) return { type: 'rotate', from: payload.slice(4, 36), to: payload.slice(36, 68), sig: payload.slice(68) };
   if ((payload.length === REV0 && payload[36] === 0) || (payload.length === REV1 && payload[36] === 1)) {
     if (tagged(payload, XTAG)) return { type: 'revoke', of: payload.slice(4, 36), signed: payload[36] === 1, sig: payload.length === REV1 ? payload.slice(37) : null };
@@ -116,33 +165,59 @@ export function readRecord(owner, payload) {
 }
 const vfy = (sig, msg, pk) => { try { return dsa.verify(sig, msg, pk); } catch { return false; } };
 // recs: an address's Key records in chain order, each { payload, block, time, tx }.
-export function buildHistory(owner, recs) {
-  const a = owner.toLowerCase(), keys = [], rots = [], revs = [];
+// opts.hashOnly: count only links signed with SLH-DSA backup keys, as if ML-DSA were broken (0.24).
+export function buildHistory(owner, recs, { hashOnly = false } = {}) {
+  const a = owner.toLowerCase(), keys = [], rots = [], revs = [], bks = [], r2s = [], ens = [];
   let bad = 0;
   recs.forEach((r, i) => {
     const x = readRecord(a, r.payload), at = { block: r.block, time: r.time, tx: r.tx, i };
     if (!x) bad++;
     else if (x.type === 'key') keys.push({ ...x, ...at });
     else if (x.type === 'rotate') rots.push({ ...x, ...at });
+    else if (x.type === 'backup') bks.push({ ...x, ...at });
+    else if (x.type === 'rotate2') r2s.push({ ...x, ...at });
+    else if (x.type === 'endorse') ens.push({ ...x, ...at });
     else revs.push({ ...x, ...at });
   });
   const byHash = (h) => keys.filter((k) => same(k.hash, h));
   // a revocation counts if it names a key this address published; a signed one also needs that key's signature
   const revOk = revs.filter((v) => { const ks = byHash(v.of).filter((k) => k.i < v.i); return ks.length && (!v.signed || vfy(v.sig, revMsg(a, v.of), ks[0].sigPk)); });
   const revokedAt = (h) => revOk.find((v) => same(v.of, h)) || null;
+  // the backup that counts for a card: the first one completed (endorse + backup) after the card was published and
+  // before it was revoked. `at` is the record that completed it.
+  const backupOf = (h) => {
+    const p = byHash(h)[0], r = revokedAt(h); if (!p) return null;
+    const live = (x) => same(x.of, h) && x.i > p.i && (!r || x.i < r.i);
+    let best = null;
+    for (const b of bks.filter(live)) {
+      const e = ens.find((x) => live(x) && same(x.pk, b.pk) && vfy(x.sig, eMsg(a, h, b.pk), p.sigPk));
+      if (!e) continue;
+      const at = Math.max(b.i, e.i); if (!best || at < best.at) best = { ...b, at, block: Math.max(b.block, e.block), time: b.i > e.i ? b.time : e.time, tx: b.i > e.i ? b.tx : e.tx };
+    }
+    return best;
+  };
   keys.forEach((k, n) => {
-    const r = revokedAt(k.hash);
+    const r = revokedAt(k.hash), b = backupOf(k.hash);
     k.revoked = r ? { block: r.block, time: r.time, tx: r.tx, signed: r.signed } : null;
+    k.backup = b ? { id: b.id, pk: b.pk, block: b.block, time: b.time, tx: b.tx } : null;
+    k.links = { dsa: false, slh: false };
     if (n === 0) { k.linked = 'first'; return; }
     const prev = keys[n - 1];
     if (same(prev.hash, k.hash)) { k.linked = 'same'; return; }
-    const pr = revokedAt(prev.hash);
-    const ok = rots.some((c) => same(c.from, prev.hash) && same(c.to, k.hash) && (!pr || c.i < pr.i) && vfy(c.sig, rotMsg(a, c.from, c.to), prev.sigPk));
-    k.linked = ok ? 'linked' : 'wallet';
+    const pr = revokedAt(prev.hash), pb = backupOf(prev.hash);
+    k.links.dsa = rots.some((c) => same(c.from, prev.hash) && same(c.to, k.hash) && (!pr || c.i < pr.i) && vfy(c.sig, rotMsg(a, c.from, c.to), prev.sigPk));
+    k.links.slh = !!pb && r2s.some((c) => same(c.from, prev.hash) && same(c.to, k.hash) && c.i > pb.at && (!pr || c.i < pr.i) && vfyS(c.sig, r2Msg(a, c.from, c.to), pb.pk));
+    k.linked = (hashOnly ? k.links.slh : k.links.dsa || k.links.slh) ? 'linked' : 'wallet';
   });
+  // a key published again shares its card, so it shares its backup
+  const seen = new Set(); for (const k of keys) { const b = backupOf(k.hash); if (b) seen.add(b.i); }
+  // records already on chain for the current card, so a half-done backup can be finished without repeating a step
+  const last = keys[keys.length - 1], mine = (x) => last && same(x.of, last.hash);
+  const endorsed = ens.filter((e) => mine(e) && vfy(e.sig, eMsg(a, last.hash, e.pk), last.sigPk)).map((e) => backupId(e.pk));
+  const selfSigned = bks.filter(mine).map((b) => b.id);
   const pub = keys.map(({ i, hash, ...k }) => ({ ...k, hash: hx(hash) }));
   const cur = pub.length ? pub[pub.length - 1] : null;
-  return { owner: a, keys: pub, current: cur, records: recs.length, invalid: bad, rotations: rots.length, revocations: revOk.length, certs: rots.map((c) => ({ from: hx(c.from), to: hx(c.to) })) };
+  return { endorsed, selfSigned, owner: a, keys: pub, current: cur, records: recs.length, invalid: bad, rotations: rots.length, revocations: revOk.length, backups: seen.size, backupsIgnored: bks.length - seen.size, hashRotations: r2s.length, hashOnly, certs: rots.map((c) => ({ from: hx(c.from), to: hx(c.to) })), certs2: r2s.map((c) => ({ from: hx(c.from), to: hx(c.to) })) };
 }
 // How a signing key relates to an address's history at a given block: 'current', 'earlier' (an older key, used
 // while it was still in force), 'revoked' (used after it was revoked), or null (not one of its keys).
@@ -190,9 +265,9 @@ const parseNote = (l, t) => ({ ...base(l, t), type: 'note', by: addrOf(l.topics[
 
 // The key history of an address, and its current key: the newest key card whose proof checks out. A current key
 // that was revoked comes back with `revoked` set, and nothing should be sealed to it.
-export async function historyOf(addr, f = fetch) {
+export async function historyOf(addr, f = fetch, opts = {}) {
   const a = addr.trim().toLowerCase(), ls = await logs([TOPIC.key, topicAddr(a)], f), t = await times(ls, f);
-  return buildHistory(a, ls.map((l) => ({ payload: logBytes(l.data), ...base(l, t) })));
+  return buildHistory(a, ls.map((l) => ({ payload: logBytes(l.data), ...base(l, t) })), opts);
 }
 export async function keyOf(addr, f = fetch) {
   const h = await historyOf(addr, f);
@@ -235,6 +310,9 @@ export async function byTx(hash, f = fetch) {
       const o = addrOf(l.topics[1]), x = readRecord(o, logBytes(l.data));
       if (x?.type === 'rotate') records.push({ ...base(l, t), type: 'rotate', owner: o, from: hx(x.from), to: hx(x.to) });
       else if (x?.type === 'revoke') records.push({ ...base(l, t), type: 'revoke', owner: o, of: hx(x.of), signed: x.signed });
+      else if (x?.type === 'backup') records.push({ ...base(l, t), type: 'backup', owner: o, of: hx(x.of), id: x.id });
+      else if (x?.type === 'endorse') records.push({ ...base(l, t), type: 'endorse', owner: o, of: hx(x.of), id: backupId(x.pk) });
+      else if (x?.type === 'rotate2') records.push({ ...base(l, t), type: 'rotate2', owner: o, from: hx(x.from), to: hx(x.to) });
       else records.push({ ...base(l, t), type: 'key', owner: o, valid: !!x, id: x?.id });
     }
     else if (l.topics[0] === TOPIC.message) {

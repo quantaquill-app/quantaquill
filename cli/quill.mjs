@@ -18,8 +18,9 @@ import * as W from '../src/witness.js';
 import * as R from '../src/release.js';
 import * as TS from '../src/timeseal.js';
 import * as SE from '../src/security.js';
+import * as ST from '../src/status.js';
 
-export const VERSION = '0.23.0';
+export const VERSION = '0.24.0';
 const KEYFILE = process.env.QUILL_KEY || path.join(os.homedir(), '.quantaquill', 'key.json');
 const out = (s = '') => process.stdout.write(s + '\n');
 const fail = (s) => { process.stderr.write('quill: ' + s + '\n'); process.exit(1); };
@@ -39,7 +40,9 @@ const HELP = `Quantaquill CLI ${VERSION}: quantum-safe tools from your terminal.
   quill open <file.qqf> [--out f]  open a sealed file with your key
   quill hash <file>                SHA-256, as used by the Notary
   quill lookup <0x…|hash|tx|file>  Quantum Lookup on Robinhood Chain
-  quill history <0x…>              key history: published, rotated, revoked
+  quill history <0x…> [--hash-only] key history: published, rotated, revoked, backup keys
+                                   --hash-only: count only SLH-DSA links, as if ML-DSA were broken
+  quill status                     live checks: Robinhood Chain RPC, QuillBook source match, QUILL token
   quill cosigners <file|hash>      who co-signed a file on QuillBook
   quill agreement <file|hash>      agreements for a file: who must sign, who has
   quill vouches <0x…> [--by]       vouches for an address (--by: vouches it wrote)
@@ -107,7 +110,7 @@ function opts(args) {
     const a = args[i];
     if (a === '--to') o.to.push(args[++i]); else if (a === '--out') o.out = args[++i]; else if (a === '--sent') o.sent = true; else if (a === '--by') o.by = true; else if (a === '--sign') o.sign = true;
     else if (a === '--project') o.project = args[++i]; else if (a === '--version') o.ver = args[++i]; else if (a === '--key') o.key = args[++i];
-    else if (a === '--sums') o.sums = args[++i]; else if (a === '--chain') o.chain = true; else o._.push(a);
+    else if (a === '--sums') o.sums = args[++i]; else if (a === '--chain') o.chain = true; else if (a === '--hash-only') o.hashOnly = true; else o._.push(a);
   }
   return o;
 }
@@ -131,6 +134,7 @@ function printLookup(r) {
     out(!k ? 'key      none published (can’t receive Quantum Messages yet)'
       : k.revoked ? `key      ${k.id} · REVOKED ${when(k.revoked.time)}${k.revoked.signed ? ' (signed by the key)' : ' (by the wallet only)'}`
       : `key      ${k.id} · hash key ${k.hashId} · ${when(k.time)}${n > 1 ? ` · ${linkWord[k.linked]}` : ''}`);
+    if (k && !k.revoked) out(k.backup ? `backup   ${k.backup.id} (SLH-DSA) · ${when(k.backup.time)}` : 'backup   none (the key rests on ML-DSA alone)');
     if (n > 1) out(`history  ${n} keys · see: quill history ${r.addr}`);
     out(`messages ${r.received} received · ${r.sent} sent${r.cosigned ? ` · ${r.cosigned} co-signed` : ''}${r.receiptsGiven ? ` · ${r.receiptsGiven} receipts given` : ''}${r.agreements ? ` · ${r.agreements} agreements made` : ''}${r.witnessed ? ` · ${r.witnessed} photos witnessed` : ''}`);
     out(r.notes.length ? 'records\n' + r.notes.map(note).join('\n') : 'records  none on QuillBook');
@@ -214,15 +218,18 @@ export async function main(argv) {
     }
     case 'history': {
       const a = o._[0]; if (!B.isAddr(a || '')) fail('quill history <0x address>');
-      let h; try { h = await B.historyOf(a); } catch (e) { fail(e.message); }
-      out(a.toLowerCase());
+      let h; try { h = await B.historyOf(a, fetch, { hashOnly: !!o.hashOnly }); } catch (e) { fail(e.message); }
+      out(a.toLowerCase() + (o.hashOnly ? '  (hash signatures only: as if ML-DSA were broken)' : ''));
       if (!h.keys.length) return out('no Quantaquill key published');
+      const how = (k) => k.linked !== 'linked' ? '' : k.links.dsa && k.links.slh ? ' (ML-DSA + backup key)' : k.links.slh ? ' (backup key, SLH-DSA)' : ' (ML-DSA)';
       h.keys.forEach((k, i) => {
-        out(`${String(i + 1).padStart(2)}. ${k.id} · ${linkWord[k.linked]}${k === h.current && !k.revoked ? ' · CURRENT' : ''}`);
+        out(`${String(i + 1).padStart(2)}. ${k.id} · ${linkWord[k.linked]}${how(k)}${k === h.current && !k.revoked ? ' · CURRENT' : ''}`);
         out(`    published ${when(k.time)} · block ${k.block} · ${B.txLink(k.tx)}`);
+        out(k.backup ? `    backup key ${k.backup.id} (SLH-DSA) · ${when(k.backup.time)} · ${B.txLink(k.backup.tx)}` : '    no backup key');
         if (k.revoked) out(`    revoked ${when(k.revoked.time)} · ${k.revoked.signed ? 'signed by the key' : 'by the wallet only'} · ${B.txLink(k.revoked.tx)}`);
       });
       if (h.invalid) out(`(${h.invalid} record${h.invalid > 1 ? 's' : ''} that did not check out, ignored)`);
+      if (h.backupsIgnored) out(`(${h.backupsIgnored} backup record${h.backupsIgnored > 1 ? 's' : ''} not counted: incomplete, too late, or not the first)`);
       return;
     }
     case 'cosigners': {
@@ -317,6 +324,13 @@ export async function main(argv) {
         return;
       }
       return fail('quill release sign <dir | files…>  or  quill release verify [dir]');
+    }
+    case 'status': {
+      const rs = await ST.chainChecks({ clock: () => performance.now() });
+      for (const c of rs) out(`${c.state === 'ok' ? '✓' : c.state === 'warn' ? '!' : '✗'} ${c.label}\n  ${c.detail}`);
+      for (const c of ST.selfTest({ clock: () => performance.now() })) out(`${c.state === 'ok' ? '✓' : '✗'} ${c.label} on this machine\n  ${c.detail} · ${c.ms} ms`);
+      out('Checked now. There is no history: Quantaquill has no server.');
+      return;
     }
     case 'security': {
       const a = o._[0]; if (a && !B.isAddr(a)) fail('quill security <0x address>');

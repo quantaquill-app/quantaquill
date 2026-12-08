@@ -30,10 +30,14 @@ const dev = (x = {}) => ({ secure: true, persisted: true, hasKey: true, ...x });
 test('security: a hidden wallet with a published key, a claim and a kept, locked key scores 100', async () => {
   const net = net2({ [A]: { nonce: 0, eth: 5n * 10n ** 17n } });
   await B.send(await MS.prepareKey(ka, o(net, A))); net.claim(A);
+  // without a backup key: everything else passes, the backup check warns
+  const w0 = await SE.walletFacts(A, { f: net.f }), r0 = SE.score({ wallet: w0, device: dev(), mineId: ka.id });
+  assert.equal(r0.checks.find((c) => c.id === 'backup').state, 'warn'); assert.deepEqual(r0.fixes.map((c) => c.id), ['backup']); assert.equal(r0.score, Math.round(100 * 100 / 105));
+  for (const st of (await MS.prepareBackup(ka, o(net, A))).steps) await B.send(st);
   const w = await SE.walletFacts(A, { f: net.f });
-  assert.equal(w.kind, 'hidden'); assert.equal(w.claims, 1); assert.equal(w.history.current.id, ka.id);
+  assert.equal(w.kind, 'hidden'); assert.equal(w.claims, 1); assert.equal(w.history.current.id, ka.id); assert.ok(w.history.current.backup);
   const r = SE.score({ wallet: w, device: dev(), mineId: ka.id });
-  assert.equal(r.score, 100); assert.equal(r.band, 'strong'); assert.equal(r.max, 100); assert.equal(r.partial, false); assert.equal(r.fixes.length, 0);
+  assert.equal(r.score, 100); assert.equal(r.band, 'strong'); assert.equal(r.max, 105); assert.equal(r.partial, false); assert.equal(r.fixes.length, 0);
 });
 
 test('security: a revealed wallet with funds, no claim, no key, data not kept scores low, with a fix for each', async () => {

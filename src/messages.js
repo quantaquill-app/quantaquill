@@ -93,6 +93,32 @@ export async function prepareRotation(oldKey, newKey, opts = {}) {
   if (cur.revoked) throw new Error('That key was revoked, so it can no longer sign over to a new one. Publish the new key on its own.');
   return { ...(await B.prepare(B.callKey(B.rotatePayload(oldKey, newKey.card, from)), { ...opts, from })), owner: from };
 }
+// ---------- Quantum Backup Key (0.24) ----------
+// Record the hash-based backup key (SLH-DSA-128s) of the key this address has published. One 0 ETH record.
+export async function prepareBackup(me, opts = {}) {
+  const from = opts.from || (await B.account(opts.eth));
+  const cur = await B.keyOf(from, opts.f);
+  if (!cur || cur.id !== me.id) throw new Error(cur ? `${B.short(from)} has a different key published (${cur.id}). A backup key can only be added to your own published key.` : `${B.short(from)} has no key published yet. Publish your key first, then add its backup key.`);
+  if (cur.revoked) throw new Error('That key was revoked, so a backup key would not count.');
+  if (cur.backup) throw new Error(`This key already has a backup key on chain (${cur.backup.id}). Only the first one counts.`);
+  // two records: your ML-DSA key vouches for the backup key, then the backup key signs for itself. Each is
+  // prepared and simulated here; send them in this order. A step already on chain is skipped.
+  const bid = B.backupKey(me).id, done = (cur.history.endorsed || []).includes(bid);
+  const steps = [];
+  if (!done) steps.push({ ...(await B.prepare(B.callKey(B.endorsePayload(me, from)), { ...opts, from })), owner: from, step: 'endorse' });
+  if (!(cur.history.selfSigned || []).includes(bid)) steps.push({ ...(await B.prepare(B.callKey(B.backupPayload(me, from)), { ...opts, from })), owner: from, step: 'backup' });
+  return { steps, owner: from, backupId: bid };
+}
+// During a rotation: the OLD key's backup key also signs the new key over ("QQR2"), so the change still checks out
+// with SLH-DSA alone. Only useful when the old key has a backup key on chain.
+export async function prepareBackupRotation(oldKey, newKey, opts = {}) {
+  const from = opts.from || (await B.account(opts.eth));
+  const cur = await B.keyOf(from, opts.f);
+  if (!cur || cur.id !== oldKey.id) throw new Error('A rotation has to start from the key that is published.');
+  if (!cur.backup) throw new Error('The old key has no backup key on chain, so it can’t sign the change with SLH-DSA.');
+  if (B.backupKey(oldKey).id !== cur.backup.id) throw new Error('The backup key on chain is not the one this device derives from your old key.');
+  return { ...(await B.prepare(B.callKey(B.backupRotatePayload(oldKey, newKey.card, from)), { ...opts, from })), owner: from };
+}
 // Revoke the key an address has published. With the key in hand the revocation is signed by it; without it
 // (lost), it rests on the wallet alone, and says so.
 export async function prepareRevoke(keys, opts = {}) {

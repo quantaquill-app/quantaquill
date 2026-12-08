@@ -1,4 +1,4 @@
-// Quantum Security (0.23): how quantum-safe are you? One score from 0 to 100, from nine checks in three groups:
+// Quantum Security (0.23): how quantum-safe are you? One score from 0 to 100, from ten checks in three groups:
 // your wallet on Robinhood Chain, your Quantaquill key, and this device. Read-only: it reads the public chain and
 // this browser, and nothing is signed or sent.
 //
@@ -57,16 +57,19 @@ export function score({ wallet = null, device = null, mineId = null } = {}) {
     }
     add('wallet', 'claim', 'Wallet linked to a quantum-safe key', 10, wallet.claims ? 10 : 0, wallet.claims ? 'ok' : 'bad', wallet.claims ? `${wallet.claims} claim record${wallet.claims === 1 ? '' : 's'} on QuillBook bind this wallet to an ML-DSA-65 key.` : 'No claim record on QuillBook from this wallet.', wallet.claims ? '' : 'Make a claim on this page (step 2): a wallet signature and your ML-DSA-65 key, one 0 ETH record.');
   }
-  // ---- Quantaquill key (35)
+  // ---- Quantaquill key (40)
   if (!device) na('key', 'device', 'Quantum-safe key on this device', 15, 'Not checked.');
   else add('key', 'device', 'Quantum-safe key on this device', 15, device.hasKey ? 15 : 0, device.hasKey ? 'ok' : 'bad', device.hasKey ? 'An ML-KEM-768 + ML-DSA-65 key is stored here, locked.' : 'There is no Quantaquill key on this device.', device.hasKey ? '' : device.cli ? 'Make one with quill key new, or bring yours with quill key import.' : 'Make one on the Keys page. It takes a passphrase and a few seconds.');
   const h = wallet?.history, cur = h?.current;
-  if (!wallet) { na('key', 'published', 'Key published from this wallet', 15, 'Connect or paste a wallet address to check.'); na('key', 'history', 'Key history checks out', 5, 'Connect or paste a wallet address to check.'); }
+  if (!wallet) { na('key', 'published', 'Key published from this wallet', 15, 'Connect or paste a wallet address to check.'); na('key', 'backup', 'Hash-based backup key on chain', 5, 'Connect or paste a wallet address to check.'); na('key', 'history', 'Key history checks out', 5, 'Connect or paste a wallet address to check.'); }
   else {
     if (!cur) add('key', 'published', 'Key published from this wallet', 15, 0, 'bad', 'This wallet has not published a Quantaquill key on QuillBook.', 'Publish your key on the Messages page, 0 ETH. Then people can seal messages to this address and check your signatures.');
     else if (cur.revoked) add('key', 'published', 'Key published from this wallet', 15, 0, 'bad', `Its current key ${cur.id} was revoked, and no newer key was published.`, 'Publish a new key on the Keys page.');
     else if (mineId && cur.id !== mineId) add('key', 'published', 'Key published from this wallet', 15, 5, 'warn', `It published key ${cur.id}, not the key on this device (${mineId}).`, 'Unlock the key you published, or rotate to this one on the Keys page.');
     else add('key', 'published', 'Key published from this wallet', 15, 15, 'ok', `Key ${cur.id} is published and in force${mineId ? ', and it is the key on this device' : ''}.`);
+    // 0.24: a hash-based (SLH-DSA) backup key, so the key still checks out if ML-DSA is ever broken
+    if (!cur || cur.revoked) na('key', 'backup', 'Hash-based backup key on chain', 5, 'No key in force to back up.');
+    else add('key', 'backup', 'Hash-based backup key on chain', 5, cur.backup ? 5 : 0, cur.backup ? 'ok' : 'warn', cur.backup ? `Backup key ${cur.backup.id} (SLH-DSA, FIPS 205) is on chain for key ${cur.id}.` : `Key ${cur.id} has no backup key on chain. It rests on ML-DSA alone.`, cur.backup ? '' : device?.cli ? 'Add one on the Keys page of the site: two 0 ETH records.' : 'Add one on the Keys page: two 0 ETH records, made from your same recovery code.');
     if (!h.keys.length) na('key', 'history', 'Key history checks out', 5, 'No key history yet.');
     else {
       const loose = h.keys.filter((k) => k.linked === 'wallet').length, bad = h.invalid;

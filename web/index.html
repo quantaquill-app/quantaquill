@@ -52,6 +52,7 @@
         <a href="/security" data-nav="security">Proof</a>
         <a href="/faq" data-nav="faq">Ask</a>
         <a href="/bench" data-nav="bench">Speed</a>
+        <a href="/status" data-nav="status">Status</a>
       </div>
     </div>
   </nav>
@@ -252,6 +253,11 @@
         <div class="row wrapr"><input type="password" id="rot-pass" class="grow" placeholder="Your passphrase" autocomplete="current-password"><button class="btn" id="rot-go" type="button">Rotate key</button></div>
         <div class="row wrapr"><button class="btn ghost" id="rot-pub" type="button">Publish to QuillBook</button><button class="ul" id="rev-go" type="button">Revoke my published key</button></div>
         <div class="nv-out" id="rot-st" aria-live="polite"></div>
+        <h4 style="margin-top:28px">Backup key · 0.24</h4>
+        <p>A second, hash-based signing key (SLH-DSA, FIPS 205), made from your same recovery code. Recorded next to your published key, it means your key, and every change to it, still checks out if ML-DSA is ever broken. Two 0 ETH records: your key vouches for the backup key, and the backup key signs for itself. When you rotate, the old backup key signs the new key over too.</p>
+        <p class="fine mono" id="bk-id"></p>
+        <div class="row wrapr"><button class="btn ghost" id="bk-go" type="button">Add backup key</button></div>
+        <div class="nv-out" id="bk-st" aria-live="polite"></div>
       </div>
       <div class="card">
         <h3>Contacts</h3>
@@ -404,7 +410,7 @@
     <header class="phead"><div class="eb">Post-quantum</div><h2 class="pt">Get your wallet <em>quantum-ready.</em></h2><p class="plede">Wallets today sign with ECDSA. A large enough quantum computer running Shor’s algorithm could one day recover a private key from its public key. That computer does not exist yet. These tools show where you stand and let you prepare now, from this browser.</p><ul class="ppoints"><li><b>0 · Score</b><span>How quantum-safe are you, 0 to 100.</span></li><li><b>1 · Check</b><span>Is the key revealed? Signs nothing.</span></li><li><b>2 · Claim</b><span>Bind your wallet to an ML-DSA-65 key.</span></li><li><b>3 · Hash-signature vault</b><span>A Lamport contract. Not live yet.</span></li></ul></header>
     <div class="card" id="qsc-card">
       <h3>0 · Quantum Security: how quantum-safe are you?</h3>
-      <p>One score from 0 to 100, from nine checks: your wallet on Robinhood Chain, your Quantaquill key and this device, checked together. Read-only: it reads the public chain and this browser. Nothing to sign.</p>
+      <p>One score from 0 to 100, from ten checks: your wallet on Robinhood Chain, your Quantaquill key and this device, checked together. Read-only: it reads the public chain and this browser. Nothing to sign.</p>
       <div class="row wrapr"><input id="qsc-addr" class="grow mono" placeholder="0x… wallet address (public address only)" spellcheck="false" autocomplete="off"><button class="btn" id="qsc-go" type="button">Check my score</button><button class="btn ghost" id="qsc-mine" type="button">Use my wallet</button></div>
       <div id="qsc-out" aria-live="polite"></div>
       <p class="fine">A checklist, not a guarantee. No ECDSA wallet is quantum-safe today; the score shows how well you are prepared: a wallet key that was never revealed, no funds left on a revealed key, a quantum-safe key linked and published, and this device keeping it safe. Without an address, only this device and your key are scored. Claims made before 0.12 are not counted here; check them with Check a claim below.</p>
@@ -905,7 +911,9 @@ quill notary &lt;file&gt; &lt;tx&gt;</pre>
       <details><summary>How does Key Rotation work?</summary><p>On the Keys page, Rotate key makes a new key on this device. Publish to QuillBook then sends two records from your wallet, both 0 ETH: first your old key signs the new one over with ML-DSA-65, then the new key card is published. Anyone can look up your address and see that the new key was signed over by the old one, not just changed by the wallet. If a key is lost, Revoke marks it revoked; without the key that rests on your wallet alone, and Lookup says so. Your earlier keys stay on this device, so old messages and files still open. The new key has a new recovery code: write it down.</p></details>
       <details><summary>How does Co-sign work?</summary><p>On the Signer page, drop a file and press Co-sign this file. Its SHA-256 is made in your browser, and your wallet sends one 0 ETH QuillBook record with your ML-DSA-65 signature of that hash, from the address that published your key. Each co-sign goes to an address derived from the file’s hash, so anyone with the file, or the check link, can list every signer. Each signature is checked against that signer’s key history: it counts if their key was current, or an earlier key not yet revoked, when they signed. The file never leaves your device.</p></details>
       <details><summary>What is an Agreement?</summary><p>An Agreement names who must sign a file. On the Signer page, drop the file, list the signer addresses and press Create agreement: your wallet sends one 0 ETH QuillBook record with the file’s SHA-256, the list and your ML-DSA-65 signature, from the address that published your key. Each signer then co-signs the same file. The status reads 2 of 3 signed until every listed address has a co-sign that counts, then Complete. Co-signs from addresses not on the list are shown apart. A list that was changed or copied to another address does not check out. The file never leaves your device; its hash and the addresses are public.</p></details>
-      <details><summary>What is Quantum Security?</summary><p>Quantum Security, on the Post-quantum page, gives you one score from 0 to 100 from nine checks in three groups. Your wallet: has its public key been revealed by sending a transaction, are funds left on a revealed key, and is it linked to a quantum-safe key by a claim. Your Quantaquill key: is it on this device, is it the key this wallet published on QuillBook and still in force, and was every key change signed by the key before it. This device: a secure connection, whether the browser keeps your data, and whether the key is locked with a passphrase. Each check that is not passed comes with what to do. It only reads the public chain and this browser; nothing is signed. It is a checklist, not a guarantee: no ECDSA wallet is quantum-safe today. With the CLI: quill security &lt;0x…&gt;.</p></details>
+      <details><summary>What is a backup key?</summary><p>Every Quantaquill key signs with ML-DSA-65, a lattice-based scheme. A backup key (0.24) adds a second, hash-based signing key, SLH-DSA-SHA2-128s (FIPS 205), made from your same recovery code, so there is nothing new to write down. On the Keys page, Add backup key writes two 0 ETH QuillBook records: your ML-DSA key vouches for the backup key, and the backup key signs for itself. When you later rotate, the old backup key signs the new key over too. If ML-DSA is ever broken, your key history can still be checked with hash signatures alone: in Lookup, or with quill history &lt;0x…&gt; --hash-only. The rules are checked by the app and the CLI from the public records, not by the contract, and anyone can re-check them: a backup counts only once both records are on chain, after the key was published and before it was revoked, and only the first one for a key counts, so it can’t be swapped later.</p></details>
+      <details><summary>What does the Status page check?</summary><p>It checks, live from your browser, that the Robinhood Chain RPC answers as chain 4663 with a recent block, that the QuillBook contract’s code on chain is byte for byte the code compiled from its source, that the QUILL token has code, and that the post-quantum code gives correct results on your device. It runs when you open the page and every 60 seconds while it stays open. There is no uptime history, because Quantaquill has no server to keep one.</p></details>
+      <details><summary>What is Quantum Security?</summary><p>Quantum Security, on the Post-quantum page, gives you one score from 0 to 100 from ten checks in three groups. Your wallet: has its public key been revealed by sending a transaction, are funds left on a revealed key, and is it linked to a quantum-safe key by a claim. Your Quantaquill key: is it on this device, is it the key this wallet published on QuillBook and still in force, does it have a hash-based backup key on chain, and was every key change signed by the key before it. This device: a secure connection, whether the browser keeps your data, and whether the key is locked with a passphrase. Each check that is not passed comes with what to do. It only reads the public chain and this browser; nothing is signed. It is a checklist, not a guarantee: no ECDSA wallet is quantum-safe today. With the CLI: quill security &lt;0x…&gt;.</p></details>
       <details><summary>What is Quantum Seal?</summary><p>Quantum Seal lets you answer now and show the answer later: a vote, a prediction or a bid. On the Signer page, write a topic, your answer and an opening time. Your device makes a random salt and records only a SHA3-256 commitment to the salt and the answer on Robinhood Chain, one 0 ETH QuillBook record sent to the topic’s own address. Sign it with your ML-DSA-65 key, or seal it as a QUILL holder with a ZK holder pass that proves you hold at least 1,000,000 QUILL without saying which wallet, and counts one seal per holder per topic. Keep the opening code. After the opening time, open the seal and it is counted; anyone can list a topic, on the Signer page or with quill timeseal show. The opening time is a promise, not a lock: an early opening is shown as early and not counted.</p></details>
       <details><summary>What is Quantum Release?</summary><p>Quantum Release signs a software release with post-quantum keys. Choose the release files on the Signer page, or run quill release sign in a folder: their SHA-256 are listed in QUILLSUMS (the same format as sha256sum), and QUILLSUMS is signed twice on your device, with ML-DSA-65 and SLH-DSA, into QUILLSUMS.qqw. Publish both next to the files. Anyone checks them on the Signer page, with quill release verify --key and your fingerprint, or in GitHub Actions with the Quantaquill Release Check action, which only checks and never needs your key. You can record it on Robinhood Chain with one 0 ETH QuillBook record, the same as Witness. It proves the files are exactly what that key signed; it does not prove the software is safe.</p></details>
       <details><summary>What is Witness?</summary><p>Witness signs a photo the moment it reaches Quantaquill. On the Signer page, press Take a photo (or choose a file): this device signs the photo’s SHA-256 and the time with SLH-DSA, then signs that with ML-DSA-65, so both post-quantum signatures cover it. Save the .qqw proof, then record it: your wallet sends one 0 ETH QuillBook record with the hash, the time and the ML-DSA-65 signature, from the address that published your key. Anyone with the photo sees who recorded it, when, and with which key; with the .qqw they check the SLH-DSA signature too. It proves the file has not changed since it was signed, and existed by the block time. It does not prove what the scene was, or that it came straight from a camera. The time comes from the signer’s device; the block time is the one the chain stands behind.</p></details>
@@ -975,12 +983,35 @@ quill notary &lt;file&gt; &lt;tx&gt;</pre>
   </div>
 </section>
 
+<!-- STATUS -->
+<section class="view" data-view="status">
+  <div class="page wrap">
+    <header class="phead"><div class="eb">Status · 0.24</div><h2 class="pt">Is it all working? <em>Checked now.</em></h2><p class="plede">Everything Quantaquill depends on, checked live from your browser while this page is open: Robinhood Chain, the QuillBook contract, the QUILL token, and the post-quantum code on your own device. There is no history and no uptime number, because Quantaquill has no server to keep one. What you see is what your browser found just now.</p><ul class="ppoints"><li><b>Live</b><span>Checked when you open the page, then every 60 seconds.</span></li><li><b>From your browser</b><span>Straight to the public RPC. No server in between.</span></li><li><b>Source match</b><span>QuillBook’s code on chain, compared byte for byte with its source.</span></li></ul></header>
+    <div class="card" id="st-card">
+      <div class="row wrapr"><h3 class="grow">Live checks</h3><span class="mono note" id="st-when"></span><button class="btn ghost" id="st-go" type="button">Check again</button></div>
+      <div id="st-out"><p class="mono note">Checking…</p></div>
+    </div>
+    <div class="card" id="st-self">
+      <h3>This device</h3>
+      <p>The post-quantum code, run here and now: a known-answer hash test, then fresh keys that encrypt, sign and verify, and must reject a changed message. Nothing leaves your browser.</p>
+      <div id="st-pq"><p class="mono note">Running…</p></div>
+    </div>
+    <div class="card" id="st-chain">
+      <h3>On chain</h3>
+      <p>The contracts Quantaquill uses on Robinhood Chain (chain 4663). Check them yourself on the explorer.</p>
+      <div id="st-ca"></div>
+      <p class="fine">QuillBook’s source is contracts/QuillBook.sol in the <a class="ul" href="https://github.com/quantaquill-app/quantaquill" target="_blank" rel="noopener">GitHub repo</a>, with the exact compiler input in contracts/QuillBook.json, so anyone can rebuild the bytes and compare.</p>
+      <p class="fine mono" id="st-ver"></p>
+    </div>
+  </div>
+</section>
+
 </main>
 
 <footer class="foot wrap">
   <div class="fcol"><span class="brand small">Quantaquill</span><p>Private AI. Quantum-safe. Runs in your browser with no accounts and no servers holding your data.</p><div class="mono net" id="net">Page lock on · your data sent: 0 B</div></div>
   <div class="fcol"><h5>Use it</h5><a href="/ai">Private AI</a><a href="/notebook">Journal</a><a href="/rooms">Whisper</a><a href="/capsule">Capsule</a><a href="/notary">Notary</a><a href="/lookup">Quantum Lookup</a><a href="/messages">Quantum Messages</a><a href="/cli">Quantum CLI</a><a href="/quantum">Post-quantum</a><a href="/check">Quantum Safe Check</a><a href="/vault">Quantum Vault</a><a href="/sign">Quantum Signer</a><a href="/keys">Keys</a><a href="/holders">Holder perks</a></div>
-  <div class="fcol"><h5>Check it</h5><a href="/how">Lab</a><a href="/security">Proof</a><a href="/faq">Ask</a><a href="/bench">Speed</a></div>
+  <div class="fcol"><h5>Check it</h5><a href="/how">Lab</a><a href="/security">Proof</a><a href="/faq">Ask</a><a href="/bench">Speed</a><a href="/status">Status</a></div>
   <div class="fcol"><h5>Follow</h5><a href="https://ponsfamily.com/launchpad/0x311b566423288605b008b82f6c307bb3e57d7537" target="_blank" rel="noopener">QUILL on Pons</a><a href="https://x.com/quantaquill_app" target="_blank" rel="me noopener">X @quantaquill_app</a><a href="https://github.com/quantaquill-app/quantaquill" target="_blank" rel="me noopener">GitHub</a></div>
   <div class="fcol"><h5>Inside</h5><span class="mono">ML-KEM-768 + X25519</span><span class="mono">ML-DSA-65</span><span class="mono">AES-256-GCM · SHA3-256</span><span class="mono">On-device Qwen2.5</span></div>
 </footer>
