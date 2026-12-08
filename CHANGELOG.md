@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.22.0 — 2026-12-08
+
+**Quantum Seal.** Seal an answer now, open it later, and prove it was never changed.
+
+- On the Signer page, **Quantum Seal**: write a topic (a question, a prediction, a bet with a friend), your answer (up to 280 bytes) and the time it opens. Only a commitment goes on chain: SHA3-256 of the topic, a random 32-byte salt and the answer. Nobody can read the answer until you open it, and you cannot change it afterwards.
+- **Two ways to seal**: *with your key* (the commitment and opening time signed with ML-DSA-65, checked against your key history like a vouch), or *as a QUILL holder*, with a ZK holder pass made for this topic and this commitment. It proves a holder of at least 1,000,000 QUILL sealed it without saying which wallet; its nullifier allows one counted seal per holder per topic.
+- **The opening code** (`qql1:…`) holds the topic, time, salt and answer. Copy it or save it as a file: without it the seal cannot be opened. Paste it in *Open a seal* to post the opening, from any wallet. An opening before the time is shown as *opened early* and is not counted.
+- **Show a topic**: every seal on it, who sealed it (or *a QUILL holder*), opened answers with a tally, still sealed, opened early. A seal copied under another address, a forged signature or a second seal by the same author does not count.
+- Records: one 0 ETH QuillBook record to the topic's address, tag `QQL1`. See docs/format.md.
+- **CLI 0.22.0**: `quill timeseal show "<topic>"` lists the seals and opened answers (holder passes are checked on the site); `quill timeseal code <qql1:…>` reads an opening code. The CLI still never sends transactions.
+- **Honest limits**, on the page and in the docs: the opening time is a promise shown to everyone, not a lock. You can open early (it is marked and not counted) or never. SHA3-256 and ML-DSA-65 are quantum-safe; the Groth16 holder pass is not.
+- New FAQ entry: What is Quantum Seal?
+- Tests: commitment and opening code, limits, signed seals opened on time, early and with the wrong answer, copied and forged seals, and holder seals with a real Groth16 proof, one counted per holder (88 tests in total).
+
 ## 0.21.0 — 2026-12-08
 
 **Quantum Release.** Sign your software with post-quantum keys.

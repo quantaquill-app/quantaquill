@@ -16,8 +16,9 @@ import * as AG from '../src/agreements.js';
 import * as V from '../src/vouch.js';
 import * as W from '../src/witness.js';
 import * as R from '../src/release.js';
+import * as TS from '../src/timeseal.js';
 
-export const VERSION = '0.21.0';
+export const VERSION = '0.22.0';
 const KEYFILE = process.env.QUILL_KEY || path.join(os.homedir(), '.quantaquill', 'key.json');
 const out = (s = '') => process.stdout.write(s + '\n');
 const fail = (s) => { process.stderr.write('quill: ' + s + '\n'); process.exit(1); };
@@ -48,6 +49,8 @@ const HELP = `Quantaquill CLI ${VERSION}: quantum-safe tools from your terminal.
   quill release verify [dir] [--key <fingerprint>] [--chain]
                                    check every file against QUILLSUMS and both signatures;
                                    --key pins the signer, --chain also needs the record on chain
+  quill timeseal show "<topic>"     Quantum Seal: every seal on a topic, opened answers and tally
+  quill timeseal code <qql1:…>     read an opening code: topic, time and the sealed answer
   quill inbox <0x…> [--sent]       read your Quantum Messages (and receipts)
   quill notary <file> <tx>         check a file against its notary record
 
@@ -312,6 +315,33 @@ export async function main(argv) {
         return;
       }
       return fail('quill release sign <dir | files…>  or  quill release verify [dir]');
+    }
+    case 'timeseal': {
+      const sub = o._[0];
+      if (sub === 'code') {
+        let s; try { s = TS.readCode(o._[1] || ''); } catch (e) { fail(e.message); }
+        out(`topic       ${s.topic}\nopens       ${when(s.opens)}${s.opens > Date.now() ? ' (not yet: opening it now shows it early, and it is not counted)' : ''}\nanswer      ${s.text}\ncommitment  ${s.commitment}\ntopic addr  ${TS.topicAddress(s.topic)}`);
+        out('To open it on chain, paste the code in Quantum Seal at quantaquill.com/sign (the CLI never sends transactions).');
+        return;
+      }
+      if (sub === 'show') {
+        const topic = o._.slice(1).join(' '); if (!topic.trim()) fail('quill timeseal show "<topic>"');
+        let r; try { r = await TS.sealsFor(topic); } catch (e) { fail(e.message); }
+        out(`topic "${r.topic}" · ${r.address}`);
+        if (!r.seals.length) return out('no seals on QuillBook (topics match exactly, character for character)');
+        const hold = r.seals.filter((x) => x.mode === 'holder').length;
+        out(`${r.counted} counted · ${r.opened} opened · ${r.waiting} still sealed${r.early ? ` · ${r.early} opened early` : ''}${hold ? ` · ${hold} holder seal${hold > 1 ? 's' : ''} not checked here (ZK pass: check on quantaquill.com/sign)` : ''}`);
+        const t = Object.entries(r.tally).sort((a, b) => b[1] - a[1]);
+        if (t.length) { out('opened answers:'); for (const [k, n] of t) out(`  ${n} × ${k}`); }
+        const lab = { current: '✓ current key', earlier: '✓ earlier key, before a rotation', revoked: '✗ signed after the key was revoked' };
+        for (const x of r.seals) {
+          const who = x.mode === 'signed' ? `${x.by} · ${x.valid ? lab[x.status] + ' · ' + x.keyId : x.status ? lab[x.status] : '✗ signature does not check out'}` : `holder seal sent by ${x.by} · ZK pass not checked here`;
+          out(`  ${!x.opened ? `sealed until ${when(x.opens)}` : `${x.opened.early ? 'opened early' : 'opened'}: "${x.opened.text}"`}${x.counted ? ' · counted' : ''}`);
+          out(`    ${who} · sealed ${when(x.time)} · ${B.txLink(x.tx)}`);
+        }
+        return;
+      }
+      return fail('quill timeseal show "<topic>"  or  quill timeseal code <qql1:…>');
     }
     case 'vouches': {
       const a = o._[0]; if (!B.isAddr(a || '')) fail('quill vouches <0x address> [--by]');

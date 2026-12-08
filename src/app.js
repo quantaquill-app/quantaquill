@@ -18,6 +18,7 @@ import * as AG from './agreements.js';
 import * as V from './vouch.js';
 import * as W from './witness.js';
 import * as R from './release.js';
+import * as TS from './timeseal.js';
 import { BYTECODE as BOOK_CODE } from './quillbook.js';
 
 const $ = (s) => document.querySelector(s);
@@ -1353,6 +1354,79 @@ async function rcRun() {
 }
 $('#rc-files').addEventListener('change', (e) => { rcFiles = [...e.target.files]; $('#rc-name').textContent = rcFiles.length ? `${rcFiles.length} file${rcFiles.length > 1 ? 's' : ''}` : 'Drop QUILLSUMS, QUILLSUMS.qqw and the release files together'; rcRun(); });
 $('#rc-key').addEventListener('change', rcRun);
+// ---------------- Quantum Seal (0.22) ----------------
+let tsLast = null;
+{ const d = new Date(Date.now() + 7 * 864e5); d.setMinutes(0, 0, 0); const p = (n) => String(n).padStart(2, '0'); $('#ts-when').value = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:00`; }
+const tsMode = () => document.querySelector('input[name="ts-mode"]:checked').value;
+const tsCheckPass = (p) => PS.verifyPass(PS.encode(p), { base: ZK });
+function tsKeep(seal) {
+  tsLast = seal; $('#ts-keep').classList.remove('hide'); $('#ts-code-out').value = seal.code;
+  if (me && data) { data.seals = [{ topic: seal.topic, opens: seal.opens, code: seal.code, t: Date.now() }, ...(data.seals || [])].slice(0, 200); save().catch(() => {}); }
+}
+$('#ts-copy').addEventListener('click', () => tsLast && copy(tsLast.code, 'Opening code copied. Keep it safe.'));
+$('#ts-dl').addEventListener('click', () => tsLast && saveBytes(new TextEncoder().encode(`Quantum Seal opening code\nTopic: ${tsLast.topic}\nOpens: ${new Date(tsLast.opens).toISOString()}\n\n${tsLast.code}\n`), 'quantum-seal-opening.txt', 'text/plain'));
+$('#ts-seal').addEventListener('click', async () => {
+  const b = $('#ts-seal'), st = $('#ts-st'); st.className = 'nv-out';
+  let seal;
+  try {
+    const opens = new Date($('#ts-when').value).getTime();
+    if (!opens || opens <= Date.now()) throw new Error('Choose an opening time in the future.');
+    seal = TS.makeSeal($('#ts-topic').value, $('#ts-text').value, opens);
+  } catch (e) { st.classList.add('bad'); st.textContent = e.message; return; }
+  b.disabled = true;
+  try {
+    let p;
+    if (tsMode() === 'signed') {
+      if (!me) { b.disabled = false; return nav('/keys'); }
+      st.textContent = 'Checking your published key and simulating…';
+      tsKeep(seal); p = await TS.prepareSigned(me, seal);
+    } else {
+      st.textContent = 'Sign the pass message in your holder wallet…';
+      const { secret, addr } = await zkKey();
+      st.textContent = 'Rebuilding the holder group from the chain and making the proof on this device…';
+      const r = await PS.makePass({ secret, addr, scope: TS.passScope(seal.topic), message: TS.passMessage(Uint8Array.from(seal.commitment.match(/../g), (h) => parseInt(h, 16)), seal.opens), base: ZK });
+      tsKeep(seal);
+      st.textContent = `Pass made (one of ${r.size} registered holders). Switch your wallet to the address that should send it, then confirm. Simulating…`;
+      p = await TS.prepareHolder(seal, r.pass);
+    }
+    const h = await sendStep(p, st, '');
+    st.classList.add('ok'); st.innerHTML = `<b>Sealed.</b> Your answer is fixed and hidden until you open it, after ${esc(when(seal.opens))}. Keep the opening code below. ${txA(h)}`;
+  } catch (e) { st.classList.add('bad'); st.textContent = e.message || 'Cancelled.'; }
+  finally { b.disabled = false; }
+});
+$('#ts-open').addEventListener('click', async () => {
+  const b = $('#ts-open'), st = $('#ts-ost'); st.className = 'nv-out';
+  let seal; try { seal = TS.readCode($('#ts-code').value); } catch (e) { st.classList.add('bad'); st.textContent = e.message; return; }
+  if (seal.opens > Date.now() && !confirm(`This seal opens ${when(seal.opens)}. Opening it now shows your answer early, and it will not be counted. Open anyway?`)) return;
+  b.disabled = true;
+  try {
+    st.textContent = 'Simulating…';
+    const h = await sendStep(await TS.prepareOpen(seal), st, '');
+    st.classList.add('ok'); st.innerHTML = `<b>Opened.</b> “${esc(seal.text)}” is now public for “${esc(seal.topic)}”. ${txA(h)}`;
+    $('#ts-q').value = seal.topic; tsShow();
+  } catch (e) { st.classList.add('bad'); st.textContent = e.message || 'Cancelled.'; }
+  finally { b.disabled = false; }
+});
+async function tsShow() {
+  const out = $('#ts-out'), q = $('#ts-q').value;
+  if (!q.trim()) return toast('Paste a topic first.');
+  out.innerHTML = '<p class="mono note">Reading Robinhood Chain and checking every seal…</p>';
+  try {
+    const r = await TS.sealsFor(q, { checkPass: tsCheckPass });
+    if (!r.seals.length) { out.innerHTML = okLi(null, 'No seals for this topic yet', 'Topics are matched exactly, character for character.'); return; }
+    let h = okLi(true, `${r.counted} counted seal${r.counted === 1 ? '' : 's'} · ${r.opened} opened · ${r.waiting} still sealed${r.early ? ` · ${r.early} opened early` : ''}`, `topic address ${r.address}`);
+    const tally = Object.entries(r.tally).sort((a, b) => b[1] - a[1]);
+    if (tally.length) h += '<p class="vline"><b>Opened answers</b><br>' + tally.map(([t, n]) => `<span class="mono">${n} × </span>${esc(t)}`).join('<br>') + '</p>';
+    for (const x of r.seals) {
+      const who = x.mode === 'signed' ? (x.valid ? `${B.short(x.by)} · key ${x.keyId}` : `${B.short(x.by)} · signature does not check out`) : (x.valid ? `a QUILL holder (one of ${x.holder.size}) · pass ID ${String(x.nullifier).slice(0, 10)}…` : `holder pass does not check out${x.holder?.why ? ': ' + x.holder.why : ''}`);
+      const state = !x.opened ? `sealed until ${when(x.opens)}` : x.opened.early ? `opened early: “${x.opened.text}”` : `opened: “${x.opened.text}”`;
+      h += okLi(x.counted ? true : x.valid ? null : false, state, `${who}${x.valid && !x.counted ? ' · not counted (another seal by the same author)' : ''} · sealed ${when(x.time)}`);
+    }
+    out.innerHTML = h;
+  } catch (e) { out.innerHTML = okLi(false, 'Could not read the topic', e.message); }
+}
+$('#ts-show').addEventListener('click', tsShow);
+$('#ts-q').addEventListener('keydown', (e) => { if (e.key === 'Enter') tsShow(); });
 // ---------------- Quantum Vouch (0.19) ----------------
 let vcMine = null;
 $('#vc-presets').innerHTML = V.PRESETS.map((t, i) => `<button class="vc-p" type="button" data-vp="${i}">${esc(t)}</button>`).join('');

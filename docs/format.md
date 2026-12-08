@@ -86,6 +86,24 @@ Checking:
 
 A signature is valid only when both signatures check out and the file matches. It proves which key signed; compare the fingerprint once to know whose key it is.
 
+## Quantum Seal record `QQL1` (0.22+)
+
+Topic: UTF-8, trimmed, 1–120 bytes, matched exactly. Topic address: the last 20 bytes of keccak256("quantaquill.seal/v1\n" + topic).
+
+Commitment: SHA3-256("quantaquill.seal/v1\n" + topic + "\n" ‖ salt (32 random bytes) ‖ answer). Answer: UTF-8, 1–280 bytes.
+
+Each record is a QuillBook `send(topicAddress, box)`:
+
+    seal, signed:  "QQL1" | 0x01 | opens (u64 ms, big-endian) | commitment (32) | ML-DSA-65 signature
+    seal, holder:  "QQL1" | 0x02 | opens (u64 ms) | commitment (32) | pass length (u16) | ZK holder pass (JSON, at most 4096 bytes)
+    opening:       "QQL1" | 0x00 | commitment (32) | salt (32) | answer length (u16) | answer
+
+The signed message is `quantaquill.seal/v1\nchain:4663\nfrom:<address>\ntopic:<topic>\nopens:<ms>\n` followed by the commitment in hex; it is checked against the sender's key history (0.15). A holder pass must have scope `quantaquill.seal/v1:<topic>` and message `<commitment hex>:<opens>`.
+
+A seal counts when its signature or pass checks out and it is the first by that author (address, or pass nullifier) for the topic, and the first with that commitment. An opening counts for the earliest seal with the same commitment when the commitment matches and its block time is at or after `opens`; before that it is marked early.
+
+Opening code: `qql1:` + base64url(JSON `{v:1, topic, opens, salt, text}`). Keep it private until you open.
+
 ## Size
 
 ```

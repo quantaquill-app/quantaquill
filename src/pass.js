@@ -126,6 +126,7 @@ export async function makePass({ secret, addr, scope, message, base, wasm, zkey 
   const pass = { v: 1, b: block, m: (MIN / 10n ** 18n).toString(), s: scope, t: message, r: publicSignals[0], n: publicSignals[1], p: { a: proof.pi_a.slice(0, 2), b: proof.pi_b.slice(0, 2), c: proof.pi_c.slice(0, 2) } };
   return { pass, code: b64u(JSON.stringify(pass)), size: g.leaves.length };
 }
+export const encode = (pass) => b64u(JSON.stringify(pass));
 export function decode(code) { return JSON.parse(unb64u(code.trim().replace(/^.*#pass=/, ''))); }
 export async function verifyPass(code, { base, vkey }) {
   let pass; try { pass = decode(code); } catch { return { ok: false, why: 'This is not a valid pass.' }; }

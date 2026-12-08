@@ -29,7 +29,7 @@ const SEL = { key: sig('publishKey(bytes)').slice(0, 8), note: sig('note(bytes4,
 export const MAX_BOX = 16384;
 // send() boxes that are not sealed messages: a co-sign (0.16, "QQS1"), a receipt (0.17, "QQK1"), an agreement (0.18,
 // "QQA1"), a vouch (0.19, "QQV1") or a witness (0.20, "QQW1"). All are signed statements in the clear.
-export const boxKind = (b) => (b.length > 4 && b[0] === 0x51 && b[1] === 0x51 && b[3] === 0x31 ? (b[2] === 0x53 ? 'cosign' : b[2] === 0x4b ? 'receipt' : b[2] === 0x41 ? 'agreement' : b[2] === 0x56 ? 'vouch' : b[2] === 0x57 ? 'witness' : 'message') : 'message');
+export const boxKind = (b) => (b.length > 4 && b[0] === 0x51 && b[1] === 0x51 && b[3] === 0x31 ? (b[2] === 0x53 ? 'cosign' : b[2] === 0x4b ? 'receipt' : b[2] === 0x41 ? 'agreement' : b[2] === 0x56 ? 'vouch' : b[2] === 0x57 ? 'witness' : b[2] === 0x4c ? 'seal' : 'message') : 'message');
 
 export const isAddr = (s) => /^0x[0-9a-fA-F]{40}$/.test(String(s).trim());
 export const isHash = (s) => /^(0x)?[0-9a-fA-F]{64}$/.test(String(s).trim());
