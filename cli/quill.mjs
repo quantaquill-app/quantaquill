@@ -20,7 +20,7 @@ import * as TS from '../src/timeseal.js';
 import * as SE from '../src/security.js';
 import * as ST from '../src/status.js';
 
-export const VERSION = '0.24.1';
+export const VERSION = '0.25.0';
 const KEYFILE = process.env.QUILL_KEY || path.join(os.homedir(), '.quantaquill', 'key.json');
 const out = (s = '') => process.stdout.write(s + '\n');
 const fail = (s) => { process.stderr.write('quill: ' + s + '\n'); process.exit(1); };
@@ -40,7 +40,7 @@ const HELP = `Quantaquill CLI ${VERSION}: quantum-safe tools from your terminal.
   quill open <file.qqf> [--out f]  open a sealed file with your key
   quill hash <file>                SHA-256, as used by the Notary
   quill lookup <0x…|hash|tx|file>  Quantum Lookup on Robinhood Chain
-  quill history <0x…> [--hash-only] key history: published, rotated, revoked, backup keys
+  quill history <0x…> [--hash-only] key history: published, rotated, revoked, backup keys, Guard
                                    --hash-only: count only SLH-DSA links, as if ML-DSA were broken
   quill status                     live checks: Robinhood Chain RPC, QuillBook source match, QUILL token
   quill cosigners <file|hash>      who co-signed a file on QuillBook
@@ -230,6 +230,14 @@ export async function main(argv) {
       });
       if (h.invalid) out(`(${h.invalid} record${h.invalid > 1 ? 's' : ''} that did not check out, ignored)`);
       if (h.backupsIgnored) out(`(${h.backupsIgnored} backup record${h.backupsIgnored > 1 ? 's' : ''} not counted: incomplete, too late, or not the first)`);
+      // 0.25 Quantum Guard
+      const g = h.guard;
+      if (!g.on) return out('Quantum Guard: off (key changes count at once)');
+      out(`Quantum Guard: on since ${when(g.since.time)} · ${B.txLink(g.since.tx)}`);
+      const p = g.pending;
+      if (p) out(`  waiting: ${p.kind === 'key' ? 'new key ' + p.id : 'revoke by the wallet'} · counts ${when(p.due)}${p.cancelled ? ' · CANCELLED' : p.kind === 'key' ? (p.accepted ? ' · proved itself' : ' · not proved yet') : ''} · ${B.txLink(p.tx)}`);
+      const why = { cancelled: 'cancelled by the key in force', unproven: 'new key never proved itself in 3 days', reused: 'an old key can’t come back', busy: 'another change was waiting' };
+      for (const x of g.blocked) out(`  did not count: ${x.kind === 'key' ? 'key ' + x.id : 'revoke'} · ${why[x.why]} · ${when(x.time)} · ${B.txLink(x.tx)}`);
       return;
     }
     case 'cosigners': {

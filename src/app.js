@@ -917,6 +917,18 @@ const kindLabel = (n) => ({ notary: 'Notary', claim: 'Claim' }[n.name] || 'Recor
 const noteLi = (n, who) => `<li><span class="grow"><b>${kindLabel(n)}</b> · <span class="mono">${esc(n.hash.slice(0, 16))}…${esc(n.hash.slice(-6))}</span>${who ? ` · by <span class="mono">${esc(B.short(n.by))}</span>` : ''}${n.legacy ? ' · before 0.12' : ''}<br><span class="mono">${esc(when(n.time))} · block ${nf(n.block)}</span></span>${txA(n.tx)}</li>`;
 const linkLabel = { first: 'first key', linked: '✓ signed over by the key before it', wallet: 'published by the wallet only, not signed over', same: 'published again' };
 const linkHow = (x) => x.links?.dsa && x.links?.slh ? ' (ML-DSA and its backup key)' : x.links?.slh ? ' (by its backup key, SLH-DSA)' : '';
+// 0.25 Quantum Guard: on/off, the change that waits, and changes that did not count
+const gWhy = { cancelled: 'cancelled by the key in force', unproven: 'the new key never proved it holds itself within 3 days', reused: 'a key this address used before can’t come back', busy: 'another change was already waiting' };
+const left = (t) => { const ms = t - Date.now(); if (ms <= 0) return 'time is up'; const h = Math.ceil(ms / 3600000); return h > 48 ? `${Math.ceil(h / 24)} days left` : `${h} hour${h > 1 ? 's' : ''} left`; };
+function guardBlock(g) {
+  if (!g || !g.on) return '';
+  const p = g.pending;
+  const wait = !p ? '' : okLi(p.cancelled ? false : null, p.kind === 'key' ? `New key waiting · ${p.id}` : 'Revoke by the wallet waiting',
+    `${p.cancelled ? 'cancelled by the key in force' : p.kind === 'key' ? (p.accepted ? 'proved it holds itself' : 'has not proved it holds itself yet') : 'not signed by the key'} · counts ${when(p.due)}${p.cancelled ? '' : ' · ' + left(p.due)}`)
+    + (p.cancelled ? '' : `<p class="fine">Until then, messages are still sealed to the key in force. ${txA(p.tx)}</p>`);
+  const bl = g.blocked.length ? `<ul class="list">${g.blocked.slice().reverse().map((b) => `<li><span class="grow"><b>${b.kind === 'key' ? 'Key ' + esc(b.id) : 'Revoke'}</b> · <span class="bad">did not count</span>: ${esc(gWhy[b.why])}<br><span class="mono">${esc(when(b.time))} · block ${nf(b.block)}</span></span>${txA(b.tx)}</li>`).join('')}</ul>` : '';
+  return okLi(true, 'Quantum Guard on', `since ${when(g.since.time)} · new keys wait 3 days and must prove themselves`) + wait + (bl ? `<h4>Changes Guard stopped</h4>${bl}` : '');
+}
 function keyBlock(k) {
   if (!k) return okLi(null, 'No Quantaquill key published', 'This address can’t receive Quantum Messages until it publishes one.');
   const h = k.history, rv = k.revoked;
@@ -926,9 +938,10 @@ function keyBlock(k) {
       + (k.backup ? okLi(true, 'Backup key on chain', `${k.backup.id} · SLH-DSA (FIPS 205) · vouched for by this key · ${when(k.backup.time)}`) : okLi(null, 'No backup key on chain', 'This key rests on ML-DSA alone.'));
   const changes = h.keys.filter((x) => x.linked !== 'first' && x.linked !== 'same'), hashOk = changes.filter((x) => x.links?.slh).length;
   const hashLine = changes.length ? `<p class="fine">If ML-DSA is ever broken: ${hashOk} of ${changes.length} key change${changes.length > 1 ? 's' : ''} still check${changes.length === 1 && hashOk === 1 ? 's' : ''} out with hash signatures alone.</p>` : '';
-  if (h.keys.length < 2 && !h.revocations) return head;
+  const gd = guardBlock(h.guard);
+  if (h.keys.length < 2 && !h.revocations) return head + gd;
   const rows = h.keys.slice().reverse().map((x) => `<li><span class="grow"><b class="mono">${esc(x.id)}</b> · ${esc(linkLabel[x.linked] + (x.linked === 'linked' ? linkHow(x) : ''))}${x.backup ? ' · backup key ' + esc(x.backup.id) : ''}${x.revoked ? ` · <span class="bad">revoked ${esc(when(x.revoked.time))}${x.revoked.signed ? ' by the key' : ' by the wallet'}</span>` : ''}<br><span class="mono">${esc(when(x.time))} · block ${nf(x.block)}</span></span>${txA(x.tx)}</li>`).join('');
-  return head + `<h4>Key history</h4><ul class="list">${rows}</ul>${hashLine}<p class="fine">Signatures are checked against this history: a message signed with an earlier key counts if it was sent before that key was revoked.</p>`;
+  return head + `<h4>Key history</h4><ul class="list">${rows}</ul>${hashLine}<p class="fine">Signatures are checked against this history: a message signed with an earlier key counts if it was sent before that key was revoked.</p>${gd}`;
 }
 const csLabel = { current: '✓ signed with their current key', earlier: '✓ signed with an earlier key of theirs, before they rotated', revoked: '✗ signed after that key was revoked' };
 function cosignBlock(c) {
@@ -985,6 +998,9 @@ function lkRender(r) {
     : x.type === 'backup' ? `<li><span class="grow"><b>Backup key</b> · <span class="mono">${esc(B.short(x.owner))}</span> · ${esc(x.id)} signs for itself (SLH-DSA)<br><span class="mono">${esc(when(x.time))} · block ${nf(x.block)}</span></span>${txA(x.tx)}</li>`
     : x.type === 'endorse' ? `<li><span class="grow"><b>Backup key vouched for</b> · <span class="mono">${esc(B.short(x.owner))}</span> · the key vouches for ${esc(x.id)} (ML-DSA)<br><span class="mono">${esc(when(x.time))} · block ${nf(x.block)}</span></span>${txA(x.tx)}</li>`
     : x.type === 'rotate2' ? `<li><span class="grow"><b>Key rotation, backup key</b> · <span class="mono">${esc(B.short(x.owner))}</span> · the old key’s backup key signs over to a new key (SLH-DSA)<br><span class="mono">${esc(when(x.time))} · block ${nf(x.block)}</span></span>${txA(x.tx)}</li>`
+    : x.type === 'guard' ? `<li><span class="grow"><b>Quantum Guard turned on</b> · <span class="mono">${esc(B.short(x.owner))}</span> · signed by the key (ML-DSA)<br><span class="mono">${esc(when(x.time))} · block ${nf(x.block)}</span></span>${txA(x.tx)}</li>`
+    : x.type === 'accept' ? `<li><span class="grow"><b>Guard: new key proves itself</b> · <span class="mono">${esc(B.short(x.owner))}</span> · signed by the new key (ML-DSA)<br><span class="mono">${esc(when(x.time))} · block ${nf(x.block)}</span></span>${txA(x.tx)}</li>`
+    : x.type === 'cancel' ? `<li><span class="grow"><b>Guard: waiting change cancelled</b> · <span class="mono">${esc(B.short(x.owner))}</span> · ${x.mode === 2 ? 'signed by the backup key (SLH-DSA)' : 'signed by the key in force (ML-DSA)'}<br><span class="mono">${esc(when(x.time))} · block ${nf(x.block)}</span></span>${txA(x.tx)}</li>`
     : x.type === 'revoke' ? `<li><span class="grow"><b>Key revoked</b> · <span class="mono">${esc(B.short(x.owner))}</span> · ${x.signed ? 'signed by the key' : 'by the wallet only'}<br><span class="mono">${esc(when(x.time))} · block ${nf(x.block)}</span></span>${txA(x.tx)}</li>`
     : x.type === 'key' ? `<li><span class="grow"><b>Key</b> · ${x.valid ? 'fingerprint ' + esc(x.id) : 'proof does not check out'} · <span class="mono">${esc(B.short(x.owner))}</span><br><span class="mono">${esc(when(x.time))} · block ${nf(x.block)}</span></span>${txA(x.tx)}</li>`
     : x.type === 'cosign' ? `<li><span class="grow"><b>Co-sign</b> · by <span class="mono">${esc(B.short(x.from))}</span>${x.hash ? ` · file <a class="ul mono" href="/lookup#q=${esc(x.hash)}">${esc(x.hash.slice(0, 16))}…</a>` : ''}<br><span class="mono">${esc(when(x.time))} · block ${nf(x.block)}</span></span>${txA(x.tx)}</li>`
@@ -1140,6 +1156,7 @@ $('#ms-load').addEventListener('click', async () => {
 function renderRot() {
   // the backup key is derived from the seed; making it takes a moment, so it is shown just after the page draws
   $('#bk-id').textContent = 'Your backup key: working it out from your key…';
+  guardShow();
   setTimeout(() => { if (me) $('#bk-id').textContent = `Your backup key: ${B.backupKey(me).id} · SLH-DSA-SHA2-128s · from your recovery code`; }, 30);
   const ks = data.oldKeys || [], n = ks.length;
   $('#rot-info').textContent = n ? `This device keeps ${n} earlier key${n > 1 ? 's' : ''} (${ks.map((k) => k.id.slice(0, 9)).join(', ')}) to open what was sealed to ${n > 1 ? 'them' : 'it'}. Last rotation: ${when(ks[n - 1].at)}.` : 'No earlier keys on this device.';
@@ -1162,20 +1179,37 @@ async function publishFlow(b, st) {
     st.textContent = 'Reading the key history of this address…';
     const cur = await B.keyOf(from);
     if (cur && cur.id === me.id && !cur.revoked) { st.classList.add('ok'); st.innerHTML = `<b>Already published.</b> ${esc(B.short(from))} has your key, fingerprint ${esc(me.id)}, since ${esc(when(cur.time))}.`; return; }
+    // 0.25 Quantum Guard: a new key waits 3 days, and the new key has to prove it holds itself (accept)
+    const g = cur?.history.guard, gOn = !!g?.on && !cur.revoked, w = g?.pending;
+    const gWait = (h) => `It counts on <b>${esc(when(w2().due))}</b>, after Guard’s 3 days. Until then people still seal to your old key, and your old key can cancel it. ${txA(h)}`;
+    let w2 = () => w;
+    if (gOn && w && w.kind === 'key' && w.id === me.id && !w.cancelled) {
+      if (w.accepted) { st.classList.add('ok'); st.innerHTML = `<b>Waiting.</b> Your key ${esc(me.id)} is published and proved itself. It counts on ${esc(when(w.due))}.`; return; }
+      const h = await sendStep(await MS.prepareAccept(me, { from }), st, 'Last step · your new key proves it holds itself.');
+      st.classList.add('ok'); st.innerHTML = `<b>Proof sent.</b> Your key ${esc(me.id)} ${gWait(h)}`; return;
+    }
+    if (gOn && w && !w.cancelled) throw new Error(`Guard is on and another change is already waiting on ${B.short(from)} (until ${when(w.due)}). Only one change can wait at a time.`);
+    if (gOn && cur.history.keys.some((k) => k.id === me.id)) throw new Error('Guard is on, and this key was used on this address before, so it can’t come back. Rotate to a new key.');
+    const accept = async (label) => {
+      const k2 = await B.keyOf(from); w2 = () => k2.history.guard.pending;
+      return sendStep(await MS.prepareAccept(me, { from }), st, label);
+    };
     const old = cur && !cur.revoked ? (me.old || []).find((k) => k.id === cur.id) : null;
     if (old) {
       const nh = C.hex(B.cardHash(me.card)), done = cur.history.certs.some((c) => c.from === cur.hash && c.to === nh);
       // 0.24: if the old key has its backup key on chain, that backup key signs the new key over as well
       const withBk = !!cur.backup && B.backupKey(old).id === cur.backup.id, bkDone = (cur.history.certs2 || []).some((c) => c.from === cur.hash && c.to === nh);
-      const n = withBk ? 3 : 2;
+      const k0 = withBk ? 3 : 2, n = k0 + (gOn ? 1 : 0);
       if (!done) await sendStep(await MS.prepareRotation(old, me, { from }), st, `Step 1 of ${n} · your old key signs the new one over.`);
       if (withBk && !bkDone) { st.textContent = 'Signing with your old backup key (SLH-DSA), a second or two…'; await sendStep(await MS.prepareBackupRotation(old, me, { from }), st, `Step 2 of ${n} · your old backup key signs the new one over too.`); }
-      const h = await sendStep(await MS.prepareKey(me, { from }), st, `Step ${n} of ${n} · publish the new key.`);
+      const h = await sendStep(await MS.prepareKey(me, { from }), st, `Step ${k0} of ${n} · publish the new key.`);
+      if (gOn) { const h2 = await accept(`Step ${n} of ${n} · your new key proves it holds itself.`); st.classList.add('ok'); st.innerHTML = `<b>Rotation sent.</b> ${esc(B.short(from))} has new key ${esc(me.id)} waiting, signed over by ${esc(old.id)}${withBk ? ' and by its backup key' : ''}. ${gWait(h2)}`; return; }
       st.classList.add('ok'); st.innerHTML = `<b>Rotated.</b> ${esc(B.short(from))} now has key ${esc(me.id)}, signed over by ${esc(old.id)}${withBk ? ' and by its backup key' : ''}. New messages are sealed to the new key. Next: add a backup key for the new key below. ${txA(h)}`;
       return;
     }
-    if (cur && !cur.revoked && !confirm(`${B.short(from)} already has another key published (${cur.id}), and it is not one of yours on this device, so it can't sign over to your key. Publish yours anyway? Lookup will show the change as made by the wallet only.`)) { st.textContent = 'Kept the key that is published.'; return; }
-    const h = await sendStep(await MS.prepareKey(me, { from }), st, '');
+    if (cur && !cur.revoked && !confirm(`${B.short(from)} already has another key published (${cur.id}), and it is not one of yours on this device, so it can't sign over to your key. Publish yours anyway? Lookup will show the change as made by the wallet only.${gOn ? ' Guard is on: your key waits 3 days, and the key in force can cancel it.' : ''}`)) { st.textContent = 'Kept the key that is published.'; return; }
+    const h = await sendStep(await MS.prepareKey(me, { from }), st, gOn ? 'Step 1 of 2 · publish your key.' : '');
+    if (gOn) { const h2 = await accept('Step 2 of 2 · your key proves it holds itself.'); st.classList.add('ok'); st.innerHTML = `<b>Key sent.</b> Your key ${esc(me.id)} is waiting on ${esc(B.short(from))}. ${gWait(h2)}`; return; }
     st.classList.add('ok'); st.innerHTML = `<b>Key published.</b> Anyone can now write to ${esc(B.short(from))}. Fingerprint ${esc(me.id)}. ${txA(h)}`;
   } catch (e) { st.classList.add('bad'); st.textContent = e.message || 'Cancelled.'; }
   finally { b.disabled = false; }
@@ -1224,13 +1258,63 @@ $('#rev-go').addEventListener('click', async () => {
   const b = $('#rev-go'), st = $('#rot-st'); b.disabled = true; st.className = 'nv-out'; st.textContent = 'Connecting your wallet…';
   try {
     const p = await MS.prepareRevoke(MS.myKeys(me));
-    const how = p.signed ? 'It is signed by that key, which this device has.' : 'This device does not have that key, so the revocation rests on your wallet alone, and Lookup will say so.';
+    const gw = !p.signed && p.key.history.guard?.on;
+    const how = p.signed ? 'It is signed by that key, which this device has.' : 'This device does not have that key, so the revocation rests on your wallet alone, and Lookup will say so.' + (gw ? ' Guard is on, so it waits 3 days and the key can cancel it.' : '');
     if (!confirm(`Revoke key ${p.key.id} on ${B.short(p.owner)}? Nobody will be able to seal new messages to it until a new key is published. ${how}`)) { st.textContent = 'Nothing was revoked.'; return; }
     const h = await sendStep(p, st, '');
-    st.classList.add('ok'); st.innerHTML = `<b>Revoked.</b> Key ${esc(p.key.id)} on ${esc(B.short(p.owner))} is marked revoked${p.signed ? ', signed by the key itself' : ', by the wallet'}. ${txA(h)}`;
+    st.classList.add('ok'); st.innerHTML = `<b>Revoked.</b> Key ${esc(p.key.id)} on ${esc(B.short(p.owner))} ${gw ? 'will be revoked in 3 days, by the wallet, unless the key cancels it' : 'is marked revoked' + (p.signed ? ', signed by the key itself' : ', by the wallet')}. ${txA(h)}`;
   } catch (e) { st.classList.add('bad'); st.textContent = e.message || 'Cancelled.'; }
   finally { b.disabled = false; }
 });
+
+// 0.25 Quantum Guard card: status from the chain (wallet already linked, no prompt), turn on, cancel
+async function guardShow(from) {
+  const info = $('#gd-info'), go = $('#gd-go'), cx = $('#gd-cancel'), cb = $('#gd-cancel-bk');
+  try {
+    if (!from) { const eth = globalThis.ethereum; const [a] = eth ? await eth.request({ method: 'eth_accounts' }) : []; from = a && a.toLowerCase(); }
+    if (!from) { info.textContent = 'Connect your wallet (Turn on Guard) to see Guard for your address.'; return; }
+    const cur = await B.keyOf(from), g = cur?.history.guard, p = g?.pending;
+    const mineInForce = !!cur && !cur.revoked && cur.id === me?.id;
+    go.classList.toggle('hide', !!g?.on);
+    const canCancel = !!p && !p.cancelled && mineInForce && Date.now() < p.due;
+    cx.classList.toggle('hide', !canCancel);
+    cb.classList.toggle('hide', !canCancel || !cur.backup || B.backupKey(me).id !== cur.backup.id);
+    if (!g?.on) { info.textContent = cur ? `Guard is off for ${B.short(from)}.` : `${B.short(from)} has no key published yet. Publish it first.`; return; }
+    info.innerHTML = `<b>Guard is on</b> for ${esc(B.short(from))} since ${esc(when(g.since.time))}.` + (p ? ` ${p.kind === 'key' ? `New key ${esc(p.id)}${p.id === me?.id ? ' (this device)' : ''}` : 'A revoke by the wallet alone'} is waiting until ${esc(when(p.due))} (${esc(left(p.due))})${p.cancelled ? ', cancelled' : p.kind === 'key' ? (p.accepted ? ', proved itself' : ', not proved yet') : ''}.${canCancel && p.id !== me?.id ? ' <b>If you did not make this change, cancel it now.</b>' : ''}` : ' Nothing is waiting.')
+      + (g.blocked.length ? ` ${g.blocked.length} change${g.blocked.length > 1 ? 's' : ''} did not count; see Lookup.` : '');
+  } catch (e) { info.textContent = 'Could not read Guard: ' + (e.message || 'error'); }
+}
+$('#gd-go').addEventListener('click', async () => {
+  if (!me) return nav('/keys');
+  const b = $('#gd-go'), st = $('#gd-st'); b.disabled = true; st.className = 'nv-out'; st.textContent = 'Connecting your wallet…';
+  try {
+    const from = await B.account();
+    st.textContent = 'Reading the key history of this address…';
+    const p = await MS.prepareGuard(me, { from });
+    if (!confirm('Turn on Quantum Guard? From now on a new key on this address waits 3 days, and your key in force can cancel it. Guard can’t be turned off.')) { st.textContent = 'Guard was not turned on.'; return; }
+    const h = await sendStep(p, st, '');
+    st.classList.add('ok'); st.innerHTML = `<b>Guard is on.</b> Key changes on ${esc(B.short(from))} now wait 3 days and can be cancelled by key ${esc(me.id)}. ${txA(h)}`;
+    guardShow(from);
+  } catch (e) { st.classList.add('bad'); st.textContent = e.message || 'Cancelled.'; }
+  finally { b.disabled = false; }
+});
+async function guardCancel(backup) {
+  if (!me) return nav('/keys');
+  const b = $(backup ? '#gd-cancel-bk' : '#gd-cancel'), st = $('#gd-st'); b.disabled = true; st.className = 'nv-out'; st.textContent = 'Connecting your wallet…';
+  try {
+    const from = await B.account();
+    st.textContent = backup ? 'Signing with your backup key (SLH-DSA), a second or two…' : 'Reading the key history of this address…';
+    const p = await MS.prepareCancel(me, { from, backup });
+    const what = p.pending.kind === 'key' ? `the new key ${p.pending.id}` : 'the revoke by the wallet';
+    if (!confirm(`Cancel ${what} waiting on ${B.short(from)}? It will never count. Your key ${me.id} stays in force.`)) { st.textContent = 'Nothing was cancelled.'; return; }
+    const h = await sendStep(p, st, '');
+    st.classList.add('ok'); st.innerHTML = `<b>Cancelled.</b> ${esc(what)} will not count. Key ${esc(me.id)} stays in force on ${esc(B.short(from))}. ${txA(h)}`;
+    guardShow(from);
+  } catch (e) { st.classList.add('bad'); st.textContent = e.message || 'Cancelled.'; }
+  finally { b.disabled = false; }
+}
+$('#gd-cancel').addEventListener('click', () => guardCancel(false));
+$('#gd-cancel-bk').addEventListener('click', () => guardCancel(true));
 
 // ---------------- Quantum Co-sign (0.16) ----------------
 let csHash = null;

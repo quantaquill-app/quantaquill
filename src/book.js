@@ -150,6 +150,43 @@ export function backupRotatePayload(oldKey, newCard, owner) {
   if (same(oh, nh)) throw new Error('The new key is the same as the old one.');
   return cat(R2TAG, oh, nh, slhs.sign(r2Msg(owner, oh, nh), backupKey(oldKey).sk));
 }
+// ---------- Quantum Guard (0.25, pure) ----------
+// Opt-in, per address. Once on, every change to the key waits and can be stopped:
+//   guard   "QQG1" || SHA3(current card) || ML-DSA-65 sig by that card's key                                   3345 bytes
+//   accept  "QQA1" || SHA3(current card) || SHA3(new card) || ML-DSA-65 sig by the NEW key                      3377 bytes
+//   cancel  "QQC1" || SHA3(card) || 0x01 || ML-DSA-65 sig by the key in force                                   3346 bytes
+//           "QQC1" || SHA3(card) || 0x02 || SLH-DSA-128s sig by the backup key of the key in force (0.24)        7893 bytes
+// Rules, checked by every reader from 0.25 on (the contract only stores the bytes):
+//   - Guard counts when the key in force signs it. It stays on: there is no record that turns it off.
+//   - A new key waits 3 days (by block time) before it is in force. It counts only if the new key also proves it
+//     holds itself, signing this exact change (accept) within those 3 days.
+//   - A key this address published before can never come back while Guard is on.
+//   - A revocation by the wallet alone also waits 3 days. One change can wait at a time.
+//   - The key in force, or its backup key, can cancel a waiting change before its time is up.
+// Records from before Guard was turned on are read as before.
+export const GUARD_DELAY = 3 * 24 * 3600 * 1000;
+const GTAG = te.encode('QQG1'), ATAG = te.encode('QQA1'), CTAG = te.encode('QQC1'), GREC = 4 + 32 + PROOF, AREC = 4 + 32 + 32 + PROOF, CREC1 = 4 + 32 + 1 + PROOF, CREC2 = 4 + 32 + 1 + BSIG;
+const gMsg = (owner, h) => cat(te.encode(`quantaquill.guard/v1\nchain:${CHAIN.id}\nowner:${owner.toLowerCase()}\ndelay:259200\n`), h);
+const aMsg = (owner, oldH, newH) => cat(te.encode(`quantaquill.accept/v1\nchain:${CHAIN.id}\nowner:${owner.toLowerCase()}\n`), oldH, newH);
+const cMsg = (owner, h) => cat(te.encode(`quantaquill.cancel/v1\nchain:${CHAIN.id}\nowner:${owner.toLowerCase()}\n`), h);
+export function guardPayload(me, owner) {
+  if (!me?.card || me.card.length !== CARD) throw new Error('This key is from before 0.7. Make a new key first.');
+  const h = sha3_256(me.card); return cat(GTAG, h, dsa.sign(gMsg(owner, h), me.sigSk));
+}
+// signed by the NEW key: it proves this device holds it, for this one change
+export function acceptPayload(newKey, oldCard, owner) {
+  if (!newKey?.card || newKey.card.length !== CARD || oldCard?.length !== CARD) throw new Error('Both keys need to be from 0.7 or later.');
+  const oh = sha3_256(oldCard), nh = sha3_256(newKey.card);
+  if (same(oh, nh)) throw new Error('The new key is the same as the old one.');
+  return cat(ATAG, oh, nh, dsa.sign(aMsg(owner, oh, nh), newKey.sigSk));
+}
+// target: the card of the waiting change (a new key, or the key a wallet-only revocation names).
+// by: the key in force. backup: sign with its SLH-DSA backup key instead (slower, about 2 s).
+export function cancelPayload(by, targetCard, owner, { backup = false } = {}) {
+  const h = targetCard.length === 32 ? targetCard : sha3_256(targetCard);
+  if (backup) return cat(CTAG, h, new Uint8Array([2]), slhs.sign(cMsg(owner, h), backupKey(by).sk));
+  return cat(CTAG, h, new Uint8Array([1]), dsa.sign(cMsg(owner, h), by.sigSk));
+}
 const vfyS = (sig, msg, pk) => { try { return slhs.verify(sig, msg, pk); } catch { return false; } };
 const tagged = (p, tag) => same(p.subarray(0, 4), tag);
 export function readRecord(owner, payload) {
@@ -157,6 +194,9 @@ export function readRecord(owner, payload) {
   if (payload.length === BREC && tagged(payload, BTAG)) { const h = payload.slice(4, 36), pk = payload.slice(36, 68); return vfyS(payload.subarray(68), bMsg(owner, h, pk), pk) ? { type: 'backup', of: h, pk, id: backupId(pk) } : null; }
   if (payload.length === EREC && tagged(payload, ETAG)) return { type: 'endorse', of: payload.slice(4, 36), pk: payload.slice(36, 68), sig: payload.slice(68) };
   if (payload.length === BREC && tagged(payload, R2TAG)) return { type: 'rotate2', from: payload.slice(4, 36), to: payload.slice(36, 68), sig: payload.slice(68) };
+  if (payload.length === GREC && tagged(payload, GTAG)) return { type: 'guard', of: payload.slice(4, 36), sig: payload.slice(36) };
+  if (payload.length === AREC && tagged(payload, ATAG)) return { type: 'accept', from: payload.slice(4, 36), to: payload.slice(36, 68), sig: payload.slice(68) };
+  if (tagged(payload, CTAG) && ((payload.length === CREC1 && payload[36] === 1) || (payload.length === CREC2 && payload[36] === 2))) return { type: 'cancel', of: payload.slice(4, 36), mode: payload[36], sig: payload.slice(37) };
   if (payload.length === ROT && tagged(payload, RTAG)) return { type: 'rotate', from: payload.slice(4, 36), to: payload.slice(36, 68), sig: payload.slice(68) };
   if ((payload.length === REV0 && payload[36] === 0) || (payload.length === REV1 && payload[36] === 1)) {
     if (tagged(payload, XTAG)) return { type: 'revoke', of: payload.slice(4, 36), signed: payload[36] === 1, sig: payload.length === REV1 ? payload.slice(37) : null };
@@ -166,8 +206,8 @@ export function readRecord(owner, payload) {
 const vfy = (sig, msg, pk) => { try { return dsa.verify(sig, msg, pk); } catch { return false; } };
 // recs: an address's Key records in chain order, each { payload, block, time, tx }.
 // opts.hashOnly: count only links signed with SLH-DSA backup keys, as if ML-DSA were broken (0.24).
-export function buildHistory(owner, recs, { hashOnly = false } = {}) {
-  const a = owner.toLowerCase(), keys = [], rots = [], revs = [], bks = [], r2s = [], ens = [];
+export function buildHistory(owner, recs, { hashOnly = false, now = Date.now() } = {}) {
+  const a = owner.toLowerCase(), keys = [], rots = [], revs = [], bks = [], r2s = [], ens = [], gds = [], acs = [], cns = [];
   let bad = 0;
   recs.forEach((r, i) => {
     const x = readRecord(a, r.payload), at = { block: r.block, time: r.time, tx: r.tx, i };
@@ -177,11 +217,15 @@ export function buildHistory(owner, recs, { hashOnly = false } = {}) {
     else if (x.type === 'backup') bks.push({ ...x, ...at });
     else if (x.type === 'rotate2') r2s.push({ ...x, ...at });
     else if (x.type === 'endorse') ens.push({ ...x, ...at });
+    else if (x.type === 'guard') gds.push({ ...x, ...at });
+    else if (x.type === 'accept') acs.push({ ...x, ...at });
+    else if (x.type === 'cancel') cns.push({ ...x, ...at });
     else revs.push({ ...x, ...at });
   });
   const byHash = (h) => keys.filter((k) => same(k.hash, h));
   // a revocation counts if it names a key this address published; a signed one also needs that key's signature
-  const revOk = revs.filter((v) => { const ks = byHash(v.of).filter((k) => k.i < v.i); return ks.length && (!v.signed || vfy(v.sig, revMsg(a, v.of), ks[0].sigPk)); });
+  const revValid = revs.filter((v) => { const ks = byHash(v.of).filter((k) => k.i < v.i); return ks.length && (!v.signed || vfy(v.sig, revMsg(a, v.of), ks[0].sigPk)); });
+  const revOk = [];
   const revokedAt = (h) => revOk.find((v) => same(v.of, h)) || null;
   // the backup that counts for a card: the first one completed (endorse + backup) after the card was published and
   // before it was revoked. `at` is the record that completed it.
@@ -196,13 +240,47 @@ export function buildHistory(owner, recs, { hashOnly = false } = {}) {
     }
     return best;
   };
-  keys.forEach((k, n) => {
+  // Walk the records in order. Without Guard every key and valid revocation takes effect at once, as before 0.25.
+  // With Guard on, a change waits GUARD_DELAY and can be cancelled (see Quantum Guard above).
+  const eff = [], blocked = [], evs = [...keys.map((x) => ['key', x]), ...revValid.map((x) => ['rev', x]), ...gds.map((x) => ['guard', x])].sort((x, y) => x[1].i - y[1].i);
+  let guardOn = null, pending = null;
+  const inForce = () => { const c = eff[eff.length - 1]; return c && !revokedAt(c.hash) ? c : null; };
+  const cancelledBy = (P) => { const c = inForce(); if (!c) return null; const b = backupOf(c.hash), th = P.kind === 'key' ? P.rec.hash : P.rec.of;
+    return cns.find((x) => x.i > P.rec.i && x.time < P.due && same(x.of, th) && (x.mode === 1 ? vfy(x.sig, cMsg(a, th), c.sigPk) : !!b && x.i > b.at && vfyS(x.sig, cMsg(a, th), b.pk))) || null; };
+  const acceptOf = (P) => acs.find((x) => x.i > P.rec.i && x.time < P.due && same(x.from, P.prev.hash) && same(x.to, P.rec.hash) && vfy(x.sig, aMsg(a, x.from, x.to), P.rec.sigPk)) || null;
+  const drop = (rec, kind, why, extra = {}) => blocked.push({ kind, why, rec, ...extra });
+  const settle = (t) => {
+    if (!pending || pending.due > t) return;
+    const P = pending; pending = null; const c = cancelledBy(P);
+    if (c) return drop(P.rec, P.kind, 'cancelled', { by: c });
+    if (P.kind === 'key') { const ac = acceptOf(P); if (!ac) return drop(P.rec, 'key', 'unproven'); P.rec.accepted = { block: ac.block, time: ac.time, tx: ac.tx }; P.rec.since = P.due; eff.push(P.rec); }
+    else { P.rec.since = P.due; revOk.push(P.rec); }
+  };
+  for (const [kind, e] of evs) {
+    settle(e.time);
+    if (kind === 'guard') { const c = inForce(); if (!guardOn && c && same(e.of, c.hash) && vfy(e.sig, gMsg(a, e.of), c.sigPk)) guardOn = e; continue; }
+    if (!guardOn) { if (kind === 'key') eff.push(e); else revOk.push(e); continue; }
+    const c = inForce();
+    if (kind === 'key') {
+      if (c && same(e.hash, c.hash)) continue; // the key in force, published again: nothing changes
+      if (keys.some((k) => k.i < e.i && same(k.hash, e.hash))) { drop(e, 'key', 'reused'); continue; }
+      if (pending) { drop(e, 'key', 'busy'); continue; }
+      if (!c) { eff.push(e); continue; } // nothing in force (revoked): a new key is the only way back
+      pending = { kind: 'key', rec: e, prev: c, due: e.time + GUARD_DELAY };
+    } else {
+      if (e.signed || !c || !same(e.of, c.hash)) { revOk.push(e); continue; } // signed by the key itself, or an old key
+      if (pending) { drop(e, 'revoke', 'busy'); continue; }
+      pending = { kind: 'revoke', rec: e, prev: c, due: e.time + GUARD_DELAY };
+    }
+  }
+  settle(now);
+  eff.forEach((k, n) => {
     const r = revokedAt(k.hash), b = backupOf(k.hash);
     k.revoked = r ? { block: r.block, time: r.time, tx: r.tx, signed: r.signed } : null;
     k.backup = b ? { id: b.id, pk: b.pk, block: b.block, time: b.time, tx: b.tx } : null;
     k.links = { dsa: false, slh: false };
     if (n === 0) { k.linked = 'first'; return; }
-    const prev = keys[n - 1];
+    const prev = eff[n - 1];
     if (same(prev.hash, k.hash)) { k.linked = 'same'; return; }
     const pr = revokedAt(prev.hash), pb = backupOf(prev.hash);
     k.links.dsa = rots.some((c) => same(c.from, prev.hash) && same(c.to, k.hash) && (!pr || c.i < pr.i) && vfy(c.sig, rotMsg(a, c.from, c.to), prev.sigPk));
@@ -212,12 +290,15 @@ export function buildHistory(owner, recs, { hashOnly = false } = {}) {
   // a key published again shares its card, so it shares its backup
   const seen = new Set(); for (const k of keys) { const b = backupOf(k.hash); if (b) seen.add(b.i); }
   // records already on chain for the current card, so a half-done backup can be finished without repeating a step
-  const last = keys[keys.length - 1], mine = (x) => last && same(x.of, last.hash);
+  const last = eff[eff.length - 1], mine = (x) => last && same(x.of, last.hash);
   const endorsed = ens.filter((e) => mine(e) && vfy(e.sig, eMsg(a, last.hash, e.pk), last.sigPk)).map((e) => backupId(e.pk));
   const selfSigned = bks.filter(mine).map((b) => b.id);
-  const pub = keys.map(({ i, hash, ...k }) => ({ ...k, hash: hx(hash) }));
+  const pub = eff.map(({ i, hash, ...k }) => ({ ...k, hash: hx(hash) }));
   const cur = pub.length ? pub[pub.length - 1] : null;
-  return { endorsed, selfSigned, owner: a, keys: pub, current: cur, records: recs.length, invalid: bad, rotations: rots.length, revocations: revOk.length, backups: seen.size, backupsIgnored: bks.length - seen.size, hashRotations: r2s.length, hashOnly, certs: rots.map((c) => ({ from: hx(c.from), to: hx(c.to) })), certs2: r2s.map((c) => ({ from: hx(c.from), to: hx(c.to) })) };
+  const at = (x) => (x ? { block: x.block, time: x.time, tx: x.tx } : null);
+  const wait = pending ? { kind: pending.kind, id: pending.kind === 'key' ? pending.rec.id : null, of: hx(pending.kind === 'key' ? pending.rec.hash : pending.rec.of), ...at(pending.rec), due: pending.due, accepted: pending.kind === 'key' ? at(acceptOf(pending)) : null, cancelled: at(cancelledBy(pending)) } : null;
+  const guard = { on: !!guardOn, since: at(guardOn), delay: GUARD_DELAY, pending: wait, blocked: blocked.map((b) => ({ kind: b.kind, why: b.why, id: b.kind === 'key' ? b.rec.id : null, of: hx(b.kind === 'key' ? b.rec.hash : b.rec.of), ...at(b.rec), by: at(b.by) })) };
+  return { guard, endorsed, selfSigned, owner: a, keys: pub, current: cur, records: recs.length, invalid: bad, rotations: rots.length, revocations: revOk.length, backups: seen.size, backupsIgnored: bks.length - seen.size, hashRotations: r2s.length, hashOnly, certs: rots.map((c) => ({ from: hx(c.from), to: hx(c.to) })), certs2: r2s.map((c) => ({ from: hx(c.from), to: hx(c.to) })) };
 }
 // How a signing key relates to an address's history at a given block: 'current', 'earlier' (an older key, used
 // while it was still in force), 'revoked' (used after it was revoked), or null (not one of its keys).
@@ -313,6 +394,7 @@ export async function byTx(hash, f = fetch) {
       else if (x?.type === 'backup') records.push({ ...base(l, t), type: 'backup', owner: o, of: hx(x.of), id: x.id });
       else if (x?.type === 'endorse') records.push({ ...base(l, t), type: 'endorse', owner: o, of: hx(x.of), id: backupId(x.pk) });
       else if (x?.type === 'rotate2') records.push({ ...base(l, t), type: 'rotate2', owner: o, from: hx(x.from), to: hx(x.to) });
+      else if (x?.type === 'guard' || x?.type === 'accept' || x?.type === 'cancel') records.push({ ...base(l, t), type: x.type, owner: o, of: hx(x.of || x.to), mode: x.mode });
       else records.push({ ...base(l, t), type: 'key', owner: o, valid: !!x, id: x?.id });
     }
     else if (l.topics[0] === TOPIC.message) {

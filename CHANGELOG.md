@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.25.0 — 2026-12-08
+
+**Quantum Guard.** If your wallet is ever taken, your key can't be swapped at once.
+
+- On the Keys page, **Quantum Guard**: one 0 ETH QuillBook record (`QQG1`), signed by your key in force. Once on, it stays on.
+- With Guard on, **a new key waits 3 days** (by block time) before it counts. Until then everyone keeps sealing to your old key.
+- **Proof of possession**: within those 3 days the new key has to sign that exact change (`QQA1`), so a key nobody holds can't be pushed in. The app sends this proof for you, as the last step of publishing or rotating.
+- **No old keys**: a key this address used before can never come back.
+- **Cancel**: until the time is up, your key in force, or its backup key (SLH-DSA), can cancel the waiting change (`QQC1`). A revoke by the wallet alone waits 3 days too and can be cancelled; a revoke signed by the key still counts at once. One change waits at a time.
+- **Lookup** and `quill history` show Guard, the change that is waiting (when it counts, whether it proved itself, whether it was cancelled) and the changes Guard stopped, with the reason.
+- **Quantum Security**: an eleventh check, *Quantum Guard on* (5 points). It warns when a key change that is not the key on this device is waiting.
+- **CLI 0.25.0**: `quill history` prints Guard.
+- Records: see docs/format.md. Trust notes: docs/threat-model.md. Apps from before 0.25 ignore Guard records.
+- New FAQ entry: What is Quantum Guard?
+- Tests: Guard needing the key in force, a rotation that waits and then links, a key that never proved itself, cancel in time, too late and by the wrong key, a reused key, two changes at once, a wallet-only revoke that waits, cancel by the backup key, and the app's steps on a fake chain (109 tests in total).
+
 ## 0.24.1 — 2026-12-08
 
 - **Fix: old files from the offline cache.** The offline helper (service worker) served files other than the page and app code from its cache first, so a browser that had visited before could keep showing an old `/build.json` (the Status page read *Quantaquill 0.17.0*) and an old `quill.mjs`. Every file from the site is now fetched from the network first; the cache is used only when offline. The old cache is cleared on the next visit.

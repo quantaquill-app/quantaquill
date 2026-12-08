@@ -1,4 +1,4 @@
-// Quantum Security (0.23): how quantum-safe are you? One score from 0 to 100, from ten checks in three groups:
+// Quantum Security (0.23): how quantum-safe are you? One score from 0 to 100, from eleven checks in three groups:
 // your wallet on Robinhood Chain, your Quantaquill key, and this device. Read-only: it reads the public chain and
 // this browser, and nothing is signed or sent.
 //
@@ -61,7 +61,7 @@ export function score({ wallet = null, device = null, mineId = null } = {}) {
   if (!device) na('key', 'device', 'Quantum-safe key on this device', 15, 'Not checked.');
   else add('key', 'device', 'Quantum-safe key on this device', 15, device.hasKey ? 15 : 0, device.hasKey ? 'ok' : 'bad', device.hasKey ? 'An ML-KEM-768 + ML-DSA-65 key is stored here, locked.' : 'There is no Quantaquill key on this device.', device.hasKey ? '' : device.cli ? 'Make one with quill key new, or bring yours with quill key import.' : 'Make one on the Keys page. It takes a passphrase and a few seconds.');
   const h = wallet?.history, cur = h?.current;
-  if (!wallet) { na('key', 'published', 'Key published from this wallet', 15, 'Connect or paste a wallet address to check.'); na('key', 'backup', 'Hash-based backup key on chain', 5, 'Connect or paste a wallet address to check.'); na('key', 'history', 'Key history checks out', 5, 'Connect or paste a wallet address to check.'); }
+  if (!wallet) { na('key', 'published', 'Key published from this wallet', 15, 'Connect or paste a wallet address to check.'); na('key', 'backup', 'Hash-based backup key on chain', 5, 'Connect or paste a wallet address to check.'); na('key', 'history', 'Key history checks out', 5, 'Connect or paste a wallet address to check.'); na('key', 'guard', 'Quantum Guard on', 5, 'Connect or paste a wallet address to check.'); }
   else {
     if (!cur) add('key', 'published', 'Key published from this wallet', 15, 0, 'bad', 'This wallet has not published a Quantaquill key on QuillBook.', 'Publish your key on the Messages page, 0 ETH. Then people can seal messages to this address and check your signatures.');
     else if (cur.revoked) add('key', 'published', 'Key published from this wallet', 15, 0, 'bad', `Its current key ${cur.id} was revoked, and no newer key was published.`, 'Publish a new key on the Keys page.');
@@ -70,6 +70,12 @@ export function score({ wallet = null, device = null, mineId = null } = {}) {
     // 0.24: a hash-based (SLH-DSA) backup key, so the key still checks out if ML-DSA is ever broken
     if (!cur || cur.revoked) na('key', 'backup', 'Hash-based backup key on chain', 5, 'No key in force to back up.');
     else add('key', 'backup', 'Hash-based backup key on chain', 5, cur.backup ? 5 : 0, cur.backup ? 'ok' : 'warn', cur.backup ? `Backup key ${cur.backup.id} (SLH-DSA, FIPS 205) is on chain for key ${cur.id}.` : `Key ${cur.id} has no backup key on chain. It rests on ML-DSA alone.`, cur.backup ? '' : device?.cli ? 'Add one on the Keys page of the site: two 0 ETH records.' : 'Add one on the Keys page: two 0 ETH records, made from your same recovery code.');
+    // 0.25: Quantum Guard, so a taken wallet can't swap the key at once; a change waiting that isn't this device's is flagged
+    const g = h.guard, p = g?.pending, odd = !!p && !p.cancelled && (p.kind === 'revoke' || (mineId && p.id !== mineId));
+    if (!cur || cur.revoked) na('key', 'guard', 'Quantum Guard on', 5, 'No key in force to guard.');
+    else if (!g?.on) add('key', 'guard', 'Quantum Guard on', 5, 0, 'warn', `Key changes on this address count at once. If this wallet were ever taken, its key could be swapped right away.`, device?.cli ? 'Turn it on on the Keys page of the site: one 0 ETH record.' : 'Turn on Quantum Guard on the Keys page: one 0 ETH record, signed by your key.');
+    else if (odd) add('key', 'guard', 'Quantum Guard on', 5, 2, 'warn', `Guard is on, and ${p.kind === 'key' ? `a new key (${p.id}) that is not the key on this device` : 'a revoke by the wallet alone'} is waiting until ${new Date(p.due).toUTCString()}.`, 'If you did not make this change, cancel it on the Keys page before the time is up.');
+    else add('key', 'guard', 'Quantum Guard on', 5, 5, 'ok', `Guard is on: a new key waits 3 days and must prove itself, and key ${cur.id} can cancel it.${p && !p.cancelled ? ' A change of yours is waiting.' : ''}`);
     if (!h.keys.length) na('key', 'history', 'Key history checks out', 5, 'No key history yet.');
     else {
       const loose = h.keys.filter((k) => k.linked === 'wallet').length, bad = h.invalid;

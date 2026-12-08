@@ -127,6 +127,32 @@ Rules (readers enforce them; the contract stores nothing):
 - A `QQR2` counts for a key change when it names the old and new card, is signed by the old card's counted backup key, comes after that backup counted, and comes before the old card was revoked.
 - A key change is linked if its `QQR1` (ML-DSA) or its `QQR2` (SLH-DSA) checks out. In hash-only mode (`quill history --hash-only`), only `QQR2` links count: this is the history as it would read if ML-DSA were broken.
 
+## Quantum Guard records `QQG1`, `QQA1`, `QQC1` (0.25+)
+
+QuillBook `publishKey` records from the owner's address. `SHA3(card)` as above.
+
+    guard          "QQG1" | SHA3(card) (32) | ML-DSA-65 signature by the card's key                            3345 bytes
+    accept         "QQA1" | SHA3(old card) (32) | SHA3(new card) (32) | ML-DSA-65 signature by the NEW card's key   3377 bytes
+    cancel         "QQC1" | SHA3(target card) (32) | 0x01 | ML-DSA-65 signature by the key in force          3346 bytes
+    cancel         "QQC1" | SHA3(target card) (32) | 0x02 | SLH-DSA-128s signature by its backup key       7893 bytes
+
+Signed messages, each followed by the 32-byte fields of its record:
+
+    quantaquill.guard/v1\nchain:4663\nowner:<address, lowercase>\ndelay:259200\n
+    quantaquill.accept/v1\nchain:4663\nowner:<address>\n
+    quantaquill.cancel/v1\nchain:4663\nowner:<address>\n
+
+Rules (readers enforce them; the contract stores nothing). Times are block times. The delay is 259200 seconds (3 days).
+
+- Guard is on from the first `QQG1` signed by the key in force at that point. No record turns it off. Records before it are read as before 0.25.
+- With Guard on, a new key card waits until its block time + 3 days. It takes effect then only if a `QQA1` naming the key in force when it was published (old) and the new card, signed by the new card's key, came after it and before that time. Otherwise it does not count (*unproven*).
+- A card this address published before never counts again (*reused*). The key in force published again changes nothing.
+- One change waits at a time; another key or wallet-only revoke while one waits does not count (*busy*).
+- A revoke of the key in force by the wallet alone also waits 3 days. A revoke signed by the key itself, or of an older key, counts at once.
+- A `QQC1` naming the waiting card (or the card a waiting revoke names), signed by the key in force (mode 1) or by its counted backup key after that backup counted (mode 2), and before the 3 days are up, stops the change (*cancelled*).
+- With no key in force (it was revoked), a new key counts at once: it is the only way back.
+- Readers from before 0.25 ignore these records, so for them every change still counts at once.
+
 ## Size
 
 ```

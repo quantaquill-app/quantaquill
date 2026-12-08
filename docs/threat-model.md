@@ -22,6 +22,8 @@
 
 - **A backup key you never added.** The hash-based backup key (0.24) only helps for keys that have one on chain before a break. Key changes made without it rest on ML-DSA-65 alone.
 - **Wallet-only key changes if ML-DSA is broken.** A backup key proves key changes signed with it. It does not stop someone holding your wallet from publishing a new key; readers then see a key change with no valid link.
+- **Quantum Guard and older apps.** Guard (0.25) is checked by readers, not by the contract. Apps and CLIs from before 0.25 ignore Guard records, so to them a new key still counts at once. Guard also cannot stop someone with your wallet *and* your key in force: they can cancel your changes and sign their own.
+- **Guard needs you to look.** A change you did not make is only stopped if you, or your backup key, cancel it within 3 days. The Keys page and Quantum Security flag it, but nothing notifies you.
 - **The Status page.** It reports what your browser found at that moment. It keeps no history and cannot tell you about outages it did not see.
 
 ## Not yet done

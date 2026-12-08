@@ -7,7 +7,7 @@ const hx = (b) => Buffer.from(b).toString('hex');
 const sel = (s) => hx(keccak_256(new TextEncoder().encode(s))).slice(0, 8);
 const keySel = sel('publishKey(bytes)'), sendSel = sel('send(address,bytes)');
 // fake chain: decodes calls to QuillBook into the events the contract emits, enforcing MAX_KEY like the contract
-export function chain() {
+export function chain({ t0 = 1765000000 } = {}) {
   const logs = []; let head = B.START + 10, n = 0;
   const abiBytes = (d, off) => { const o = parseInt(d.slice(off, off + 64), 16) * 2, len = parseInt(d.slice(o, o + 64), 16); return d.slice(o + 64, o + 64 + len * 2); };
   const enc = (h) => pad((h.length / 2).toString(16)) + h.padEnd(Math.ceil(h.length / 64) * 64, '0');
@@ -23,7 +23,7 @@ export function chain() {
     const ok = (result) => ({ ok: true, status: 200, json: async () => ({ result }) });
     if (method === 'eth_blockNumber') return ok('0x' + head.toString(16));
     if (method === 'eth_getCode') return ok('0x6080');
-    if (method === 'eth_getBlockByNumber') return ok({ timestamp: '0x' + (1765000000 + parseInt(params[0], 16)).toString(16) });
+    if (method === 'eth_getBlockByNumber') return ok({ timestamp: '0x' + (t0 + parseInt(params[0], 16)).toString(16) });
     if (method === 'eth_getLogs') { const q = params[0]; return ok(logs.filter((l) => q.topics.every((t, i) => t == null || l.topics[i] === t))); }
     if (method === 'eth_call') { if (params[0].data.slice(2, 10) === keySel && abiBytes(params[0].data.slice(10), 0).length / 2 > B.MAX_KEY) return ok('0x'); return ok('0x'); }
     if (method === 'eth_estimateGas') return ok('0x30000');

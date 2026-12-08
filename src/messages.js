@@ -98,6 +98,8 @@ export async function prepareRotation(oldKey, newKey, opts = {}) {
 export async function prepareBackup(me, opts = {}) {
   const from = opts.from || (await B.account(opts.eth));
   const cur = await B.keyOf(from, opts.f);
+  const w = cur?.history.guard?.pending;
+  if (w && w.kind === 'key' && w.id === me.id) throw new Error(`Your key is waiting for Guard’s 3 days and takes effect on ${new Date(w.due).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}. Add its backup key after that.`);
   if (!cur || cur.id !== me.id) throw new Error(cur ? `${B.short(from)} has a different key published (${cur.id}). A backup key can only be added to your own published key.` : `${B.short(from)} has no key published yet. Publish your key first, then add its backup key.`);
   if (cur.revoked) throw new Error('That key was revoked, so a backup key would not count.');
   if (cur.backup) throw new Error(`This key already has a backup key on chain (${cur.backup.id}). Only the first one counts.`);
@@ -128,6 +130,41 @@ export async function prepareRevoke(keys, opts = {}) {
   if (cur.revoked) throw new Error('That key is already revoked.');
   const signer = (keys || []).find((k) => k && k.id === cur.id) || null;
   return { ...(await B.prepare(B.callKey(B.revokePayload(cur.card, from, signer)), { ...opts, from })), owner: from, key: cur, signed: !!signer };
+}
+
+// ---------- Quantum Guard (0.25) ----------
+// Turn on Guard for the key this address has in force: one 0 ETH record, signed by that key. From then on a new key
+// waits 3 days and must prove it holds itself, an old key can't come back, and the key in force can cancel.
+export async function prepareGuard(me, opts = {}) {
+  const from = opts.from || (await B.account(opts.eth));
+  const cur = await B.keyOf(from, opts.f);
+  if (!cur || cur.id !== me.id) throw new Error(cur ? `${B.short(from)} has a different key in force (${cur.id}). Guard can only be turned on by the key in force.` : `${B.short(from)} has no key published yet. Publish your key first, then turn on Guard.`);
+  if (cur.revoked) throw new Error('That key was revoked, so it can’t turn on Guard. Publish a new key first.');
+  if (cur.history.guard?.on) throw new Error(`Guard is already on for ${B.short(from)}. It stays on.`);
+  return { ...(await B.prepare(B.callKey(B.guardPayload(me, from)), { ...opts, from })), owner: from };
+}
+// The new key proves it holds itself, for this one change (old key in force -> new key). Sent after the new key.
+export async function prepareAccept(newKey, opts = {}) {
+  const from = opts.from || (await B.account(opts.eth));
+  const cur = await B.keyOf(from, opts.f), g = cur?.history.guard;
+  if (!g?.on) throw new Error('Guard is not on for this address, so a new key needs no proof.');
+  const p = g.pending;
+  if (!p || p.kind !== 'key' || p.id !== newKey.id) throw new Error('This key is not waiting on this address. Publish it first.');
+  if (p.accepted) throw new Error('This key already proved it holds itself.');
+  if (Date.now() >= p.due) throw new Error('The 3 days are over: the proof had to come within them. Publish the key again.');
+  return { ...(await B.prepare(B.callKey(B.acceptPayload(newKey, cur.card, from)), { ...opts, from })), owner: from, due: p.due };
+}
+// Stop a waiting change. Signed by the key in force (me), or by its backup key (SLH-DSA) with { backup: true }.
+export async function prepareCancel(me, { backup = false, ...opts } = {}) {
+  const from = opts.from || (await B.account(opts.eth));
+  const cur = await B.keyOf(from, opts.f), g = cur?.history.guard;
+  const p = g?.pending;
+  if (!p) throw new Error('Nothing is waiting on this address, so there is nothing to cancel.');
+  if (p.cancelled) throw new Error('That change is already cancelled.');
+  if (!cur || cur.revoked || cur.id !== me.id) throw new Error('Only the key in force can cancel, and this device does not have it.');
+  if (backup && (!cur.backup || B.backupKey(me).id !== cur.backup.id)) throw new Error('The key in force has no backup key on chain that this device can sign with.');
+  if (Date.now() >= p.due) throw new Error('Too late: the 3 days are over.');
+  return { ...(await B.prepare(B.callKey(B.cancelPayload(me, Uint8Array.from(p.of.match(/../g), (x) => parseInt(x, 16)), from, { backup })), { ...opts, from })), owner: from, pending: p };
 }
 
 // ---------- Quantum Receipts (0.17) ----------
