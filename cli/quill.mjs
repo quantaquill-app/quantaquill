@@ -17,8 +17,9 @@ import * as V from '../src/vouch.js';
 import * as W from '../src/witness.js';
 import * as R from '../src/release.js';
 import * as TS from '../src/timeseal.js';
+import * as SE from '../src/security.js';
 
-export const VERSION = '0.22.0';
+export const VERSION = '0.23.0';
 const KEYFILE = process.env.QUILL_KEY || path.join(os.homedir(), '.quantaquill', 'key.json');
 const out = (s = '') => process.stdout.write(s + '\n');
 const fail = (s) => { process.stderr.write('quill: ' + s + '\n'); process.exit(1); };
@@ -49,6 +50,7 @@ const HELP = `Quantaquill CLI ${VERSION}: quantum-safe tools from your terminal.
   quill release verify [dir] [--key <fingerprint>] [--chain]
                                    check every file against QUILLSUMS and both signatures;
                                    --key pins the signer, --chain also needs the record on chain
+  quill security <0x…>             Quantum Security: how quantum-safe you are, 0 to 100 (read-only)
   quill timeseal show "<topic>"     Quantum Seal: every seal on a topic, opened answers and tally
   quill timeseal code <qql1:…>     read an opening code: topic, time and the sealed answer
   quill inbox <0x…> [--sent]       read your Quantum Messages (and receipts)
@@ -315,6 +317,25 @@ export async function main(argv) {
         return;
       }
       return fail('quill release sign <dir | files…>  or  quill release verify [dir]');
+    }
+    case 'security': {
+      const a = o._[0]; if (a && !B.isAddr(a)) fail('quill security <0x address>');
+      // the key file stays locked: without the passphrase its fingerprint is unknown, so it is not compared
+      const hasKey = fs.existsSync(KEYFILE), mineId = null;
+      let w = null; if (a) { try { w = await SE.walletFacts(a); } catch (e) { fail(e.message); } }
+      const r = SE.score({ wallet: w, device: { cli: true, hasKey }, mineId });
+      out(`Quantum Security ${r.score}/100 · ${r.band}${r.partial ? ' · partial' : ''} · ${r.got} of ${r.max} points${w ? ' · ' + w.addr : ''}`);
+      const G = { wallet: 'Your wallet', key: 'Your Quantaquill key', device: 'This machine' };
+      for (const g of Object.keys(G)) {
+        out(`\n${G[g]}`);
+        for (const c of r.checks.filter((x) => x.group === g)) {
+          out(`  ${c.state === 'ok' ? '✓' : c.state === 'na' ? '·' : '✗'} ${c.label} · ${c.state === 'na' ? 'not counted' : c.got + '/' + c.max}`);
+          out(`    ${c.detail}`); if (c.fix && c.state !== 'ok' && c.state !== 'na') out(`    → ${c.fix}`);
+        }
+      }
+      if (!a) out('\nAdd a wallet address for the full score: quill security <0x…>');
+      out('\nA checklist, not a guarantee. Nothing was signed or sent.');
+      return;
     }
     case 'timeseal': {
       const sub = o._[0];

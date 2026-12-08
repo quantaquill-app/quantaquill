@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.23.0 — 2026-12-08
+
+**Quantum Security.** How quantum-safe are you? One score from 0 to 100.
+
+- On the Post-quantum page, **Quantum Security**: paste a wallet address (or press *Use my wallet*) and get one score from nine checks in three groups, each with what to do next.
+  - **Your wallet** (40): its public key not revealed (never sent a transaction), no ETH or QUILL left on a revealed key, and a claim record on QuillBook that links it to an ML-DSA-65 key.
+  - **Your Quantaquill key** (35): a key on this device, the key this wallet published on QuillBook and still in force (and the same as the one here), and a key history where every change was signed by the key before it.
+  - **This device** (25): a secure connection, the browser keeping your data (with a *Keep my data* button that asks it to), and the key locked with a passphrase.
+- Strong (80+), Fair (50–79) or Weak. Checks that do not apply, such as a contract address, are left out of the maximum. Without an address, only this device and your key are scored, shown as partial.
+- **Read-only**: it reads the public chain (nonce, code, ETH and QUILL balance, QuillBook claims and key history) and this browser. Nothing is signed or sent.
+- **CLI 0.23.0**: `quill security [0x…]` prints the same score and fixes. The browser-only checks are left out, and the key file stays locked.
+- **Honest limits**, on the page: it is a checklist, not a guarantee. No ECDSA wallet is quantum-safe today. Claims made before 0.12 (a transaction to yourself) are not counted here; check them with *Check a claim*.
+- New FAQ entry: What is Quantum Security?
+- Tests: a full score of 100, a revealed wallet with funds and no key, a published key that is not the one on this device, a wallet-only key change, a partial score without a wallet, and a contract address (92 tests in total).
+
 ## 0.22.0 — 2026-12-08
 
 **Quantum Seal.** Seal an answer now, open it later, and prove it was never changed.

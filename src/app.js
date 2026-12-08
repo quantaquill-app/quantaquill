@@ -19,6 +19,7 @@ import * as V from './vouch.js';
 import * as W from './witness.js';
 import * as R from './release.js';
 import * as TS from './timeseal.js';
+import * as SE from './security.js';
 import { BYTECODE as BOOK_CODE } from './quillbook.js';
 
 const $ = (s) => document.querySelector(s);
@@ -663,6 +664,39 @@ async function qCheck(addr) {
   } catch (e) { out.classList.add('bad'); out.textContent = e.message; }
 }
 $('#qx-go').addEventListener('click', () => qCheck($('#qx-addr').value));
+// ---------------- Quantum Security (0.23) ----------------
+const scGroups = { wallet: 'Your wallet', key: 'Your Quantaquill key', device: 'This device' };
+async function scRun(addr) {
+  const out = $('#qsc-out'); addr = String(addr ?? $('#qsc-addr').value).trim();
+  out.innerHTML = '<p class="mono note">Reading Robinhood Chain and this browser…</p>';
+  try {
+    const card = await S.get('card');
+    const mineId = me?.id || (card ? C.parseCard(card).id : null);
+    const [wallet, device] = await Promise.all([addr ? SE.walletFacts(addr) : null, SE.deviceFacts({ hasKey: !!(await S.get('lock')) })]);
+    const r = SE.score({ wallet, device, mineId });
+    const label = { strong: 'Strong', fair: 'Fair', weak: 'Weak', none: '—' }[r.band];
+    let h = `<div class="sc-top sc-${r.band}"><div class="sc-n">${r.score}<small>/100</small></div><div><b>${label}</b><br><span class="mono">${r.got} of ${r.max} points${r.partial ? ' · partial: add a wallet address for the full score' : ''}${wallet ? ' · ' + esc(B.short(wallet.addr)) : ''}</span></div></div><div class="sc-bar"><i style="width:${r.score}%"></i></div>`;
+    for (const g of Object.keys(scGroups)) {
+      const cs = r.checks.filter((c) => c.group === g);
+      h += `<p class="sc-g">${scGroups[g]}</p>` + cs.map((c) => okLi(c.state === 'ok' ? true : c.state === 'na' ? null : false, `${c.label} · ${c.state === 'na' ? 'not counted' : c.got + '/' + c.max}`, c.detail + (c.fix && c.state !== 'ok' ? ' → ' + c.fix : ''))).join('');
+    }
+    if (device.persisted === false) h += '<div class="row"><button class="btn small ghost" id="qsc-keep" type="button">Keep my data</button></div>';
+    out.innerHTML = h;
+    $('#qsc-keep')?.addEventListener('click', async () => {
+      let ok = false; try { ok = await navigator.storage.persist(); } catch { ok = false; }
+      toast(ok ? 'The browser will keep your data.' : 'The browser said no. Keep your recovery code safe, and try again after using the site more.'); if (ok) scRun(addr);
+    });
+  } catch (e) { out.innerHTML = okLi(false, 'Could not check', e.message); }
+}
+$('#qsc-go').addEventListener('click', () => scRun());
+$('#qsc-addr').addEventListener('keydown', (e) => { if (e.key === 'Enter') scRun(); });
+$('#qsc-mine').addEventListener('click', async () => {
+  try {
+    if (!globalThis.ethereum) throw new Error('No browser wallet found. Paste an address instead.');
+    const [a] = await globalThis.ethereum.request({ method: 'eth_requestAccounts' });
+    $('#qsc-addr').value = a; scRun(a);
+  } catch (e) { toast(e.message || 'Cancelled.'); }
+});
 $('#qx-mine').addEventListener('click', async () => {
   try {
     if (!globalThis.ethereum) throw new Error('No browser wallet found. Paste an address instead.');

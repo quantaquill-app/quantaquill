@@ -613,3 +613,11 @@ ol.cli-steps{padding-left:22px;list-style:decimal}ol.cli-steps li{margin:8px 0}o
 .wt-take{display:grid;grid-template-columns:auto 1fr;gap:10px;align-items:stretch;margin:12px 0}.wt-take .btn{display:flex;align-items:center;justify-content:center;cursor:pointer}.wt-take .drop{margin:0;min-height:72px}
 .wt-prev{display:grid;grid-template-columns:140px 1fr;gap:14px;align-items:start;margin:4px 0 12px}.wt-prev img{width:140px;height:140px;object-fit:cover;border:1px solid #151412;background:#e6e0d3;display:block}.wt-meta{font-size:13px;line-height:1.6;overflow-wrap:anywhere;min-width:0}
 @media (max-width:560px){.wt-take{grid-template-columns:1fr}.wt-prev{grid-template-columns:96px 1fr}.wt-prev img{width:96px;height:96px}}
+
+/* Quantum Security (0.23) */
+.sc-top{display:flex;align-items:center;gap:22px;margin:18px 0 10px}
+.sc-n{font:500 64px/1 Newsreader,serif;letter-spacing:-.02em}.sc-n small{font-size:22px;color:var(--mute);margin-left:4px}
+.sc-top b{font-size:20px}.sc-strong b,.sc-strong .sc-n{color:var(--ok)}.sc-weak b,.sc-weak .sc-n{color:var(--red)}
+.sc-bar{height:8px;background:rgba(21,20,18,.1);margin-bottom:18px}.sc-bar i{display:block;height:100%;background:var(--ink,#151412)}
+.sc-strong+.sc-bar i{background:var(--ok)}.sc-weak+.sc-bar i{background:var(--red)}
+.sc-g{font:400 12px 'Spline Sans Mono',monospace;letter-spacing:.16em;text-transform:uppercase;color:var(--mute);margin:16px 0 8px}
