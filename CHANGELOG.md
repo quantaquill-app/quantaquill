@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.25.1 — 2026-12-09
+
+**A new look.** The whole site is dark, and every tool hangs on one tree.
+
+- **Dark theme** on every page.
+- **The tool tree** on the home page replaces the top menu and its *More* list. Quantaquill is the root, with four branches (Private, Quantum, Learn, QUILL) and all 19 tools as leaves. Point at a tool and its path lights up; click it to open the page. The branches move gently and light runs along them. On a phone, tap a branch to open it.
+- **Find a tool**: a search box above the tree. Type and press Enter to open the first match. Ctrl K (or /) opens the tree with the search from any page.
+- **← All tools** in the header on every tool page takes you back to the tree.
+- **Titles** clear word by word from a soft blur, in place of the random-letter effect.
+- Nothing changed in keys, sealing, records or the CLI. Tests: 109, all passing.
+
 ## 0.25.0 — 2026-12-08
 
 **Quantum Guard.** If your wallet is ever taken, your key can't be swapped at once.

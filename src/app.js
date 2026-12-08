@@ -1,3 +1,4 @@
+import { initMap } from './map.js';
 import * as C from './crypto.js';
 import * as S from './store.js';
 import * as M from './motion.js';
@@ -111,7 +112,9 @@ function route() {
 function show(v, after) {
   $$('.view').forEach((s) => s.classList.toggle('hide', s.dataset.view !== v));
   $$('[data-nav]').forEach((a) => a.classList.toggle('on', a.dataset.nav === v));
-  $('#more-btn').classList.toggle('on', !!$('#more-menu [data-nav].on'));
+  replayTitles($(`[data-view="${v}"]`));
+  $('#back').hidden = v === 'home';
+  qmap.setHere?.(v); { const l = document.querySelector(`#map [data-leaf="${v}"] b`); $('#here').textContent = l && v !== 'home' ? l.textContent : ''; }
   if (v === 'keys') renderKeys();
   const view = document.querySelector(`[data-view="${v}"]`);
   const gate = view.querySelector('.gate'), area = view.querySelector('.app-area');
@@ -138,18 +141,9 @@ document.addEventListener('click', (e) => {
   if (!a || a.target || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button) return;
   e.preventDefault(); nav(a.getAttribute('href'));
 });
-// More menu: fixed position under its button, so it also works inside the scrolling nav on phones.
-{
-  const btn = $('#more-btn'), menu = $('#more-menu');
-  const close = () => { menu.classList.add('hide'); btn.setAttribute('aria-expanded', 'false'); };
-  const place = () => { const r = btn.getBoundingClientRect(); menu.style.top = r.bottom + 8 + 'px'; menu.style.left = Math.max(8, Math.min(r.left, innerWidth - menu.offsetWidth - 8)) + 'px'; };
-  btn.addEventListener('click', (e) => { e.stopPropagation(); if (!menu.classList.contains('hide')) return close(); menu.classList.remove('hide'); btn.setAttribute('aria-expanded', 'true'); place(); });
-  menu.addEventListener('click', (e) => { if (e.target.closest('a')) close(); });
-  document.addEventListener('click', (e) => { if (!e.target.closest('.more')) close(); });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
-  addEventListener('resize', close); addEventListener('scroll', close, { passive: true });
-  $('.links').addEventListener('scroll', close, { passive: true });
-}
+// 0.25.1 Quill Map: the menu as a 3D tree (src/map.js)
+const qmap = initMap();
+let replayTitles = () => {};
 document.addEventListener('click', (e) => { const a = e.target.closest('a[href="#how"]'); if (a) { e.preventDefault(); $('#how').scrollIntoView({ behavior: 'smooth' }); } });
 
 // ---------------- hero: live sealing with a throwaway key ----------------
@@ -1926,8 +1920,8 @@ M.lattice($('#threads'), { dims: [34, 9, 7], signals: 170, wide: true, fill: 1.1
 setPipe = M.pipeline($('#pipe'));
 live(); laneFill();
 M.marquee($('#mq'), C.hex(C.inspect(C.seal(demoA, [demoB], { text: 'marquee' })).slots[0]));
-M.reveal(); M.counters();
-decView = M.textMotion();
+M.reveal(); M.counters(); replayTitles = M.blurTitles();
+// 0.25.1: titles clear from a blur (blurTitles above); the random-letter effect is gone
 initTools({ ai, getMe: () => me, toast });
 M.onVisible($('#attack .duel'), () => { if (!attacking) $('#attack-run').click(); });
 // The lattice-side ciphertext keeps shifting while idle, so the right lane never looks static.

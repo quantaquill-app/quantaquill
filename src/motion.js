@@ -1,6 +1,6 @@
 // Moving parts of the home page. Everything pauses when off screen and respects reduced motion.
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const INK = '21,20,18', RED = '226,67,42';
+const INK = '239,233,222', RED = '239,106,79';
 
 function fit(cv) {
   const r = cv.getBoundingClientRect(), d = Math.min(2, devicePixelRatio || 1);
@@ -81,7 +81,7 @@ export function lattice(cv, opts = {}) {
     ctx.strokeStyle = `rgba(${RED},.9)`; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(k.x, k.y, pr, 0, 6.283); ctx.stroke();
     ctx.strokeStyle = `rgba(${RED},.3)`; ctx.beginPath(); ctx.arc(k.x, k.y, pr + 10, 0, 6.283); ctx.stroke();
     ctx.fillStyle = `rgb(${RED})`; ctx.beginPath(); ctx.arc(k.x, k.y, 4.5, 0, 6.283); ctx.fill();
-    ctx.font = '12px SplineMono, monospace'; ctx.fillStyle = 'rgba(242,238,229,.85)'; const lbl = opts.label || 'your key, hidden in noise'; const tw = ctx.measureText(lbl).width;
+    ctx.font = '12px SplineMono, monospace'; ctx.fillStyle = 'rgba(13,12,10,.85)'; const lbl = opts.label || 'your key, hidden in noise'; const tw = ctx.measureText(lbl).width;
     ctx.fillRect(k.x + pr + 12, k.y - 9, tw + 8, 18); ctx.fillStyle = `rgba(${INK},.85)`; ctx.fillText(lbl, k.x + pr + 16, k.y + 4);
   });
 }
@@ -100,7 +100,7 @@ export function pipeline(cv) {
     // track
     ctx.strokeStyle = `rgba(${INK},.18)`; ctx.setLineDash([2, 6]); ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(nodes[0], y); ctx.lineTo(w, y); ctx.stroke(); ctx.setLineDash([]);
     // the danger zone in the middle
-    ctx.fillStyle = 'rgba(226,67,42,.06)'; ctx.fillRect(nodes[1] + 36, y - h * 0.4, nodes[3] - nodes[1] - 72, h * 0.8);
+    ctx.fillStyle = 'rgba(239,106,79,.07)'; ctx.fillRect(nodes[1] + 36, y - h * 0.4, nodes[3] - nodes[1] - 72, h * 0.8);
     // spawn
     if (t > next) {
       next = t + 0.16;
@@ -120,11 +120,11 @@ export function pipeline(cv) {
     // nodes
     nodes.forEach((x, i) => {
       const s = mob ? 22 : 30;
-      ctx.fillStyle = i === 1 ? `rgb(${INK})` : '#f2eee5'; ctx.strokeStyle = `rgb(${INK})`; ctx.lineWidth = 1.5;
+      ctx.fillStyle = i === 1 ? `rgb(${INK})` : '#0d0c0a'; ctx.strokeStyle = `rgb(${INK})`; ctx.lineWidth = 1.5;
       if (i === 1) { const pulse = 1 + 0.08 * Math.sin(t * 5); ctx.save(); ctx.translate(x, y); ctx.scale(pulse, pulse); ctx.fillRect(-s, -s, s * 2, s * 2); ctx.restore(); }
       else if (i === 2) { ctx.beginPath(); ctx.arc(x, y, s, 0, 6.283); ctx.fill(); ctx.stroke(); }
       else { ctx.fillRect(x - s, y - s, s * 2, s * 2); ctx.strokeRect(x - s, y - s, s * 2, s * 2); }
-      ctx.font = `${mob ? 10 : 12}px SplineMono, monospace`; ctx.fillStyle = i === 1 ? '#f2eee5' : `rgb(${INK})`;
+      ctx.font = `${mob ? 10 : 12}px SplineMono, monospace`; ctx.fillStyle = i === 1 ? '#0d0c0a' : `rgb(${INK})`;
       ctx.fillText(['A', 'ML-KEM', '?', 'B'][i], x, y + 1);
       ctx.fillStyle = i === 2 ? `rgb(${RED})` : `rgba(${INK},.7)`; ctx.fillText(labels[i].toUpperCase(), x, y + s + 22);
     });
@@ -134,11 +134,27 @@ export function pipeline(cv) {
 
 // ---------- 3. Small things: scroll reveal, counters, marquee ----------
 export function reveal() {
-  const els = document.querySelectorAll('[data-view=home] .eb, [data-view=home] h2, [data-view=home] .lede, [data-view=home] .cta, .prod, .facts > div, .duel, .pipe-art, .hn-copy p, .hn-copy .btn, .orb-cap');
+  const els = document.querySelectorAll('[data-view=home] .eb, [data-view=home] .lede, [data-view=home] .cta, .prod, .facts > div, .duel, .pipe-art, .hn-copy p, .hn-copy .btn, .orb-cap');
   els.forEach((e, i) => { e.classList.add('rv'); e.style.transitionDelay = (i % 4) * 70 + 'ms'; });
   if (reduce) { els.forEach((e) => e.classList.add('in')); return; }
   const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { threshold: 0.15 });
   els.forEach((e) => io.observe(e));
+}
+// Titles clear word by word, from a soft blur into focus. Each word is wrapped in a span; markup such as <em>
+// and <br> stays where it was. A title plays when it comes into view, and again each time its page opens.
+export function blurTitles(sel = '.eb, h1, .view h2, h3, .h3big, .foot h5') {
+  const els = [...document.querySelectorAll(sel)].filter((h) => !h.closest('#map, .app-area, .ai-out, #pai-log, .env, [data-view=open], .gate') && !h.id && !h.querySelector('[id]'));
+  for (const h of els) {
+    let i = 0; const walk = (n) => { for (const c of [...n.childNodes]) { if (c.nodeType === 3) { const f = document.createDocumentFragment();
+      for (const part of c.textContent.split(/(\s+)/)) { if (!part) continue; if (/^\s+$/.test(part)) { f.append(part); continue; } const w = document.createElement('span'); w.className = 'w'; w.style.setProperty('--i', i++); w.textContent = part; f.append(w); }
+      c.replaceWith(f); } else if (c.nodeType === 1) walk(c); } };
+    walk(h); h.classList.add('bw');
+  }
+  if (reduce) { els.forEach((e) => e.classList.add('in')); return () => {}; }
+  const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) e.target.classList.add('in'); }), { threshold: 0.3 });
+  els.forEach((e) => io.observe(e));
+  // replay the titles of a page when it opens
+  return (view) => { if (!view) return; const hs = [...view.querySelectorAll('.bw')]; hs.forEach((h) => { h.classList.remove('in'); io.unobserve(h); }); void view.offsetWidth; hs.forEach((h) => io.observe(h)); };
 }
 export function counters() {
   document.querySelectorAll('[data-count]').forEach((el) => {
@@ -163,28 +179,28 @@ function sprite(kind, rnd) {
   const d = 2, W = { env: 150, card: 136, tile: 92 }[kind], H = { env: 98, card: 86, tile: 40 }[kind], pad = 24;
   const c = document.createElement('canvas'); c.width = (W + pad * 2) * d; c.height = (H + pad * 2) * d;
   const x = c.getContext('2d'); x.scale(d, d); x.translate(pad, pad);
-  x.shadowColor = 'rgba(21,20,18,.22)'; x.shadowBlur = 18; x.shadowOffsetY = 8;
+  x.shadowColor = 'rgba(0,0,0,.6)'; x.shadowBlur = 18; x.shadowOffsetY = 8;
   const hexs = () => Array.from({ length: 4 }, () => ((rnd() * 65536) | 0).toString(16).padStart(4, '0')).join(' ');
   if (kind === 'env') {
-    x.fillStyle = '#fbf9f4'; x.fillRect(0, 0, W, H); x.shadowColor = 'transparent';
-    x.strokeStyle = '#151412'; x.lineWidth = 1.3; x.strokeRect(0.5, 0.5, W - 1, H - 1);
+    x.fillStyle = '#1a1814'; x.fillRect(0, 0, W, H); x.shadowColor = 'transparent';
+    x.strokeStyle = 'rgba(239,233,222,.55)'; x.lineWidth = 1.3; x.strokeRect(0.5, 0.5, W - 1, H - 1);
     x.beginPath(); x.moveTo(0, 0); x.lineTo(W / 2, H * 0.56); x.lineTo(W, 0); x.stroke();
-    x.strokeStyle = 'rgba(21,20,18,.25)'; x.beginPath(); x.moveTo(0, H); x.lineTo(W * 0.4, H * 0.48); x.moveTo(W, H); x.lineTo(W * 0.6, H * 0.48); x.stroke();
+    x.strokeStyle = 'rgba(239,233,222,.18)'; x.beginPath(); x.moveTo(0, H); x.lineTo(W * 0.4, H * 0.48); x.moveTo(W, H); x.lineTo(W * 0.6, H * 0.48); x.stroke();
     // wax seal with a lattice mark
     const sx = W / 2, sy = H * 0.56;
     x.fillStyle = '#e2432a'; x.beginPath(); for (let i = 0; i < 14; i++) { const a = i / 14 * 6.283, r = i % 2 ? 15 : 17; x.lineTo(sx + Math.cos(a) * r, sy + Math.sin(a) * r); } x.closePath(); x.fill();
     x.fillStyle = '#b8321e'; x.beginPath(); x.arc(sx, sy, 11, 0, 6.283); x.fill();
     x.fillStyle = '#f7d9cf'; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { x.beginPath(); x.arc(sx + i * 5 + j * 1.2, sy + j * 5, 1.3, 0, 6.283); x.fill(); }
-    x.font = '8px SplineMono, monospace'; x.fillStyle = 'rgba(21,20,18,.55)'; x.fillText('SEALED · ML-KEM-768', 8, H - 9);
+    x.font = '8px SplineMono, monospace'; x.fillStyle = 'rgba(239,233,222,.5)'; x.fillText('SEALED · ML-KEM-768', 8, H - 9);
   } else if (kind === 'card') {
-    x.fillStyle = '#151412'; x.fillRect(0, 0, W, H); x.shadowColor = 'transparent';
+    x.fillStyle = '#26211b'; x.fillRect(0, 0, W, H); x.shadowColor = 'transparent';
     x.font = 'italic 500 15px Newsreader, serif'; x.fillStyle = '#f2eee5'; x.fillText('Key card', 12, 22);
     x.font = '9px SplineMono, monospace'; x.fillStyle = '#b9b2a5'; x.fillText(hexs().toUpperCase().replace(/ /g, '-').slice(0, 19), 12, H - 14);
     x.fillStyle = '#e2432a'; for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) { x.globalAlpha = (i + j) % 3 ? 0.45 : 1; x.beginPath(); x.arc(W - 46 + i * 9 + j * 2, 18 + j * 9, 1.8, 0, 6.283); x.fill(); }
     x.globalAlpha = 1; x.strokeStyle = 'rgba(242,238,229,.25)'; x.beginPath(); x.moveTo(12, 36); x.lineTo(W - 12, 36); x.stroke();
   } else {
-    x.fillStyle = '#e8e2d5'; x.fillRect(0, 0, W, H); x.shadowColor = 'transparent';
-    x.font = '10px SplineMono, monospace'; x.fillStyle = '#e2432a'; x.fillText(hexs().slice(0, 14), 8, 17); x.fillStyle = 'rgba(21,20,18,.6)'; x.fillText(hexs().slice(0, 14), 8, 31);
+    x.fillStyle = '#1e1b17'; x.fillRect(0, 0, W, H); x.shadowColor = 'transparent';
+    x.font = '10px SplineMono, monospace'; x.fillStyle = '#e2432a'; x.fillText(hexs().slice(0, 14), 8, 17); x.fillStyle = 'rgba(239,233,222,.55)'; x.fillText(hexs().slice(0, 14), 8, 31);
   }
   return { c, w: W + pad * 2, h: H + pad * 2 };
 }

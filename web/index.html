@@ -24,7 +24,7 @@
 <meta name="twitter:title" content="Quantaquill · Private AI. Quantum-safe.">
 <meta name="twitter:description" content="An AI that runs on your own device, plus notes, rooms and time capsules sealed with post-quantum encryption.">
 <meta name="twitter:image" content="https://quantaquill.com/og.png">
-<meta name="theme-color" content="#f2eee5">
+<meta name="theme-color" content="#0d0c0a">
 <link rel="stylesheet" href="style.css">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23151412'/%3E%3Ccircle cx='15' cy='15' r='7.5' stroke='%23f2eee5' stroke-width='3' fill='none'/%3E%3Cpath d='M19 19l7 7' stroke='%23e2432a' stroke-width='3.4' stroke-linecap='round'/%3E%3C/svg%3E">
 </head>
@@ -32,38 +32,27 @@
 <canvas id="drift" aria-hidden="true"></canvas>
 <header class="nav wrap">
   <a class="brand" href="/">Quantaquill</a>
-  <nav class="links">
-    <a href="/ai" data-nav="ai" class="hot">Private AI</a>
-    <a href="/notebook" data-nav="notebook">Journal</a>
-    <a href="/rooms" data-nav="rooms">Whisper</a>
-    <a href="/quantum" data-nav="quantum">Quantum</a>
-    <a href="/check" data-nav="check">Safe Check</a>
-    <a href="/vault" data-nav="vault">Vault</a>
-    <a href="/sign" data-nav="sign">Sign</a>
-    <a href="/lookup" data-nav="lookup">Lookup</a>
-    <a href="/messages" data-nav="messages">Messages</a>
-    <a href="/holders" data-nav="holders">Holders</a>
-    <div class="more"><button class="more-btn" id="more-btn" type="button" aria-expanded="false" aria-controls="more-menu">More <span aria-hidden="true">▾</span></button>
-      <div class="more-menu hide" id="more-menu">
-        <a href="/capsule" data-nav="capsule">Capsule</a>
-        <a href="/notary" data-nav="notary">Notary</a>
-        <a href="/cli" data-nav="cli">CLI</a>
-        <a href="/how" data-nav="how">Lab</a>
-        <a href="/security" data-nav="security">Proof</a>
-        <a href="/faq" data-nav="faq">Ask</a>
-        <a href="/bench" data-nav="bench">Speed</a>
-        <a href="/status" data-nav="status">Status</a>
-      </div>
-    </div>
-  </nav>
+  <a class="back" id="back" href="/" hidden><span aria-hidden="true">←</span> All tools</a>
+  <span class="here" id="here"></span>
+  <span class="sp"></span>
   <span class="soc"><a href="https://x.com/quantaquill_app" target="_blank" rel="me noopener" aria-label="Quantaquill on X"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg></a><a href="https://github.com/quantaquill-app/quantaquill" target="_blank" rel="me noopener" aria-label="Quantaquill on GitHub"><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path fill="currentColor" d="M12 .5a12 12 0 00-3.8 23.4c.6.1.8-.3.8-.6v-2.2c-3.3.7-4-1.4-4-1.4-.6-1.4-1.4-1.8-1.4-1.8-1.1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1.1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.8-1.6-2.7-.3-5.5-1.3-5.5-5.9 0-1.3.5-2.4 1.2-3.2-.1-.3-.5-1.5.1-3.2 0 0 1-.3 3.3 1.2a11.5 11.5 0 016 0C17.3 4.7 18.3 5 18.3 5c.7 1.7.2 2.9.1 3.2.8.8 1.2 1.9 1.2 3.2 0 4.6-2.8 5.6-5.5 5.9.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A12 12 0 0012 .5z"/></svg></a></span>
   <button class="who" id="who" type="button">Locked</button>
 </header>
+<div class="map hide" id="map" role="dialog" aria-modal="true" aria-label="Menu">
+  <div class="map-top"><input id="map-q" type="search" placeholder="Type to find a tool, then Enter" autocomplete="off" spellcheck="false" aria-label="Find a tool"><button class="map-x" id="map-x" type="button">Close <span aria-hidden="true">✕</span></button></div>
+  <div class="map-scroll" id="map-scroll"><div class="map-tree" id="map-tree">
+    <canvas class="map-cv" id="map-cv" aria-hidden="true"></canvas>
+    <div class="m-root"><a href="/" data-nav="home" data-leaf="home"><b>Quantaquill</b></a></div>
+    <div class="m-groups"><section class="m-g" data-g="private"><button class="m-gh" type="button" aria-expanded="false"><b>Private</b><small>5 tools</small><span class="m-car" aria-hidden="true"></span></button><ul><li><a href="/ai" data-nav="ai" data-leaf="ai"><b>Private AI</b><small>ask on your device</small></a></li><li><a href="/notebook" data-nav="notebook" data-leaf="notebook"><b>Journal</b><small>notes, encrypted here</small></a></li><li><a href="/rooms" data-nav="rooms" data-leaf="rooms"><b>Whisper</b><small>rooms only members read</small></a></li><li><a href="/capsule" data-nav="capsule" data-leaf="capsule"><b>Capsule</b><small>letters that open on a date</small></a></li><li><a href="/vault" data-nav="vault" data-leaf="vault"><b>Vault</b><small>seal any file</small></a></li></ul></section><section class="m-g" data-g="quantum-g"><button class="m-gh" type="button" aria-expanded="false"><b>Quantum</b><small>7 tools</small><span class="m-car" aria-hidden="true"></span></button><ul><li><a href="/keys" data-nav="keys" data-leaf="keys"><b>Keys</b><em class="tagn">GUARD 0.25</em><small>Guard · backup · rotate</small></a></li><li><a href="/messages" data-nav="messages" data-leaf="messages"><b>Messages</b><small>write to any 0x address</small></a></li><li><a href="/sign" data-nav="sign" data-leaf="sign"><b>Sign</b><small>files · releases · witness</small></a></li><li><a href="/notary" data-nav="notary" data-leaf="notary"><b>Notary</b><small>proof by block time</small></a></li><li><a href="/lookup" data-nav="lookup" data-leaf="lookup"><b>Lookup</b><small>address · hash · transaction</small></a></li><li><a href="/check" data-nav="check" data-leaf="check"><b>Safe Check</b><small>is your wallet exposed?</small></a></li><li><a href="/quantum" data-nav="quantum" data-leaf="quantum"><b>Post-quantum</b><small>score · check · claim</small></a></li></ul></section><section class="m-g" data-g="learn"><button class="m-gh" type="button" aria-expanded="false"><b>Learn</b><small>6 tools</small><span class="m-car" aria-hidden="true"></span></button><ul><li><a href="/how" data-nav="how" data-leaf="how"><b>Lab</b><small>how a message travels</small></a></li><li><a href="/security" data-nav="security" data-leaf="security"><b>Proof</b><small>what we use, and the limits</small></a></li><li><a href="/faq" data-nav="faq" data-leaf="faq"><b>Ask</b><small>questions, answered plainly</small></a></li><li><a href="/bench" data-nav="bench" data-leaf="bench"><b>Speed</b><small>run it on your device</small></a></li><li><a href="/status" data-nav="status" data-leaf="status"><b>Status</b><small>live chain checks</small></a></li><li><a href="/cli" data-nav="cli" data-leaf="cli"><b>CLI</b><small>the tools in your terminal</small></a></li></ul></section><section class="m-g" data-g="quill"><button class="m-gh" type="button" aria-expanded="false"><b>QUILL</b><small>1 tool</small><span class="m-car" aria-hidden="true"></span></button><ul><li><a href="/holders" data-nav="holders" data-leaf="holders"><b>Holders</b><small>perks for QUILL holders</small></a></li></ul></section></div>
+  </div></div>
+  <p class="map-tip">Click any branch · Esc to close</p>
+</div>
 
 <main id="app">
 
 <!-- HOME -->
 <section class="view" data-view="home">
+  <div class="home-map" id="home-map"><div class="hm-eb wrap"><span class="eb">Every tool, one tree</span><span class="hm-tip mono">Point at a branch · click to open</span></div></div>
   <div class="hero wrap">
     <div class="copy">
       <div class="eb">On-device AI · Post-quantum encryption</div>
