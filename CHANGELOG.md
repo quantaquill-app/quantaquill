@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.24.1 — 2026-12-08
+
+- **Fix: old files from the offline cache.** The offline helper (service worker) served files other than the page and app code from its cache first, so a browser that had visited before could keep showing an old `/build.json` (the Status page read *Quantaquill 0.17.0*) and an old `quill.mjs`. Every file from the site is now fetched from the network first; the cache is used only when offline. The old cache is cleared on the next visit.
+
 ## 0.24.0 — 2026-12-08
 
 **Backup Key and Status.** A second, hash-based key for your key, and a live status page.

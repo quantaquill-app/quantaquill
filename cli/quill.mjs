@@ -20,7 +20,7 @@ import * as TS from '../src/timeseal.js';
 import * as SE from '../src/security.js';
 import * as ST from '../src/status.js';
 
-export const VERSION = '0.24.0';
+export const VERSION = '0.24.1';
 const KEYFILE = process.env.QUILL_KEY || path.join(os.homedir(), '.quantaquill', 'key.json');
 const out = (s = '') => process.stdout.write(s + '\n');
 const fail = (s) => { process.stderr.write('quill: ' + s + '\n'); process.exit(1); };
