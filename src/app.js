@@ -1830,42 +1830,88 @@ $('#vt-file').addEventListener('change', async (e) => {
       + '<p class="fine">That key is gone now. To keep files, create your own key and seal them to it below.</p>';
   } catch (err) { out.innerHTML = okLi(false, err.message); }
 });
-let vsFile = null;
+let vsFiles = [], vsAddrs = [];
 function renderVault() {
-  const to = $('#vs-to');
-  to.innerHTML = `<label><input type="checkbox" value="me" checked> Me <span class="mono">${esc(me.id.slice(0, 9))}</span></label>` + data.contacts.map((c) => `<label><input type="checkbox" value="${esc(c.id)}"> ${esc(c.name)} <span class="mono">${esc(c.id.slice(0, 9))}</span></label>`).join('')
-    + (data.contacts.length ? '' : '<span class="fine">To share a file, add the person’s key card on the <a class="ul" href="/keys">Keys</a> page.</span>');
+  const to = $('#vs-to'), keep = new Set($$('#vs-to input:checked').map((i) => i.value));
+  const ck = (v, def) => (keep.size ? keep.has(v) : def) ? ' checked' : '';
+  to.innerHTML = `<label><input type="checkbox" value="me"${ck('me', true)}> Me <span class="mono">${esc(me.id.slice(0, 9))}</span></label>` + data.contacts.map((c) => `<label><input type="checkbox" value="${esc(c.id)}"${ck(c.id, false)}> ${esc(c.name)} <span class="mono">${esc(c.id.slice(0, 9))}</span></label>`).join('')
+    + vsAddrs.map((k) => `<label><input type="checkbox" value="a:${esc(k.addr)}" checked> ${esc(B.short(k.addr))} <span class="mono">key ${esc(k.id.slice(0, 9))} · QuillBook</span></label>`).join('')
+    + (data.contacts.length || vsAddrs.length ? '' : '<span class="fine">To share a file, add a 0x address below, or a key card on the <a class="ul" href="/keys">Keys</a> page.</span>');
   const l = $('#vs-list'), rows = data.vault || [];
-  l.innerHTML = rows.length ? rows.slice().reverse().map((x) => `<li><span class="grow">${esc(x.name)}<br><span class="mono">${kb(x.size)} · for ${esc(x.to)} · ${esc(when(x.t))} · sealed SHA-256 ${esc(x.hash.slice(0, 12))}…</span></span></li>`).join('') : '<li class="mono">Nothing sealed yet.</li>';
+  l.innerHTML = rows.length ? rows.slice().reverse().map((x) => `<li><span class="grow">${esc(x.name)}<br><span class="mono">${x.files ? x.files + ' files · ' : ''}${kb(x.size)} · for ${esc(x.to)} · ${esc(when(x.t))} · sealed SHA-256 ${esc(x.hash.slice(0, 12))}…</span></span></li>`).join('') : '<li class="mono">Nothing sealed yet.</li>';
 }
-$('#vs-file').addEventListener('change', (e) => {
-  vsFile = e.target.files[0] || null; $('#vs-st').textContent = '';
-  $('#vs-name').textContent = vsFile ? `${vsFile.name} · ${kb(vsFile.size)}` : 'Choose a file or drop it here';
-  $('#vs-go').disabled = !vsFile;
-  if (vsFile && vsFile.size > F.MAX) { $('#vs-st').textContent = 'Files up to 200 MB for now.'; $('#vs-go').disabled = true; }
-});
+// a folder name, from the first path part of a folder pick
+const vsFolder = () => { const r = vsFiles[0]?.webkitRelativePath || ''; return r.includes('/') ? r.split('/')[0] : ''; };
+function pickFiles(list) {
+  vsFiles = [...(list || [])]; $('#vs-st').textContent = '';
+  const total = vsFiles.reduce((n, f) => n + f.size, 0), n = vsFiles.length;
+  $('#vs-name').textContent = !n ? 'Choose files or drop them here' : n === 1 ? `${vsFiles[0].name} · ${kb(total)}` : `${vsFolder() ? vsFolder() + ' · ' : ''}${n} files · ${kb(total)} · sealed together into one`;
+  $('#vs-go').disabled = !n;
+  if (total > F.MAX) { $('#vs-st').textContent = 'Files up to 200 MB in total for now.'; $('#vs-go').disabled = true; }
+  if (n > F.MAX_FILES) { $('#vs-st').textContent = `Up to ${F.MAX_FILES} files at a time.`; $('#vs-go').disabled = true; }
+}
+$('#vs-file').addEventListener('change', (e) => pickFiles(e.target.files));
+$('#vs-dir').addEventListener('change', (e) => pickFiles(e.target.files));
+async function vsFind() {
+  const v = $('#vs-addr').value.trim(), st = $('#vs-ast'), btn = $('#vs-find');
+  if (!v) return; if (vsAddrs.some((k) => k.addr === v.toLowerCase())) { st.textContent = 'Already added.'; return; }
+  btn.disabled = true; st.textContent = 'Reading QuillBook…';
+  try {
+    const k = await B.sealKeyOf(v);
+    vsAddrs.push(k); $('#vs-addr').value = ''; renderVault();
+    st.textContent = `✓ ${B.short(k.addr)} · key ${k.id} · published ${when(k.time)}`;
+  } catch (err) { st.textContent = err.message; }
+  btn.disabled = false;
+}
+$('#vs-find').addEventListener('click', vsFind);
+$('#vs-addr').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); vsFind(); } });
 $('#vs-go').addEventListener('click', async () => {
-  if (!me || !vsFile) return; const b = $('#vs-go'), st = $('#vs-st');
+  if (!me || !vsFiles.length) return; const b = $('#vs-go'), st = $('#vs-st');
   const ids = $$('#vs-to input:checked').map((i) => i.value);
-  if (!ids.length) return toast('Pick at least one key: yours or a contact’s.');
-  const people = data.contacts.filter((c) => ids.includes(c.id));
-  const rec = [...(ids.includes('me') ? [me] : []), ...people.map(recipient)];
+  if (!ids.length) return toast('Pick at least one key: yours, a contact’s or an address.');
+  const people = data.contacts.filter((c) => ids.includes(c.id)), addrs = vsAddrs.filter((k) => ids.includes('a:' + k.addr));
+  const rec = [...(ids.includes('me') ? [me] : []), ...people.map(recipient), ...addrs];
   b.disabled = true; st.textContent = 'Sealing on this device…'; await tick();
   try {
-    const bytes = await readFile(vsFile);
-    const sealed = F.sealFile(me, rec, bytes, { name: vsFile.name, type: vsFile.type, hash: $('#vs-hash').checked });
-    const name = F.safeName(vsFile.name) + F.EXT;
+    const files = []; for (const f of vsFiles) files.push({ name: f.webkitRelativePath || f.name, type: f.type, bytes: await readFile(f) });
+    const sealed = F.sealFiles(me, rec, files, { name: vsFolder() || `${files.length} files`, hash: $('#vs-hash').checked });
+    const base = files.length === 1 ? F.safeName(files[0].name) : F.safeName(vsFolder() || `${files.length} files`).replace(/\.zip$/i, '') + '.zip';
+    const name = base + F.EXT, size = files.reduce((n, f) => n + f.bytes.length, 0);
     saveBytes(sealed, name, 'application/octet-stream');
-    (data.vault ||= []).push({ name: F.safeName(vsFile.name), size: bytes.length, to: [...(ids.includes('me') ? ['me'] : []), ...people.map((c) => c.name)].join(', '), t: Date.now(), hash: F.fileHash(sealed) });
+    (data.vault ||= []).push({ name: base, size, files: files.length > 1 ? files.length : undefined, to: [...(ids.includes('me') ? ['me'] : []), ...people.map((c) => c.name), ...addrs.map((k) => B.short(k.addr))].join(', '), t: Date.now(), hash: F.fileHash(sealed) });
     await save(); renderVault();
-    st.textContent = `Saved ${name} (${kb(sealed.length)}). Keep it anywhere. Only the keys you picked can open it.`;
+    st.textContent = `Saved ${name} (${kb(sealed.length)}${files.length > 1 ? `, ${files.length} files inside` : ''}). Keep it anywhere. Only the keys you picked can open it.`;
   } catch (err) { st.textContent = err.message; }
   b.disabled = false;
 });
-let voOpened = null;
+// ---- open, list and preview
+let voOpened = null, voParts = null, voUrl = null;
+function voPreview(name, bytes) {
+  const box = $('#vo-pv'), k = F.previewKind(name);
+  if (voUrl) { URL.revokeObjectURL(voUrl); voUrl = null; }
+  box.textContent = ''; box.classList.toggle('hide', !k); if (!k) return;
+  const head = document.createElement('p'); head.className = 'mono note'; head.textContent = `Preview · ${name} · only on this device`; box.append(head);
+  if (k.kind === 'text') {
+    const pre = document.createElement('pre'); const cut = bytes.length > F.PREVIEW_TEXT;
+    pre.textContent = new TextDecoder().decode(bytes.subarray(0, F.PREVIEW_TEXT)) + (cut ? '\n\n… the rest is not shown. Save the file to read it all.' : ''); box.append(pre); return;
+  }
+  voUrl = URL.createObjectURL(new Blob([bytes], { type: k.type }));
+  if (k.kind === 'image') { const img = document.createElement('img'); img.alt = name; img.src = voUrl; box.append(img); }
+  else { const fr = document.createElement('iframe'); fr.title = name; fr.src = voUrl; box.append(fr); const a = document.createElement('p'); a.className = 'fine'; a.textContent = 'No PDF shown? Some phones can’t show PDFs in a page. Save it to read it.'; box.append(a); }
+}
+function voList() {
+  const ul = $('#vo-files'); ul.classList.toggle('hide', !voParts);
+  if (!voParts) { ul.innerHTML = ''; return; }
+  ul.innerHTML = voParts.map((p, i) => `<li><span class="grow">${esc(p.name)}<br><span class="mono">${kb(p.bytes.length)}</span></span>${F.previewKind(p.name) ? `<button class="btn ghost sm" type="button" data-pv="${i}">View</button>` : ''}<button class="btn ghost sm" type="button" data-sv="${i}">Save</button></li>`).join('');
+}
+$('#vo-files').addEventListener('click', (e) => {
+  const v = e.target.closest('[data-pv]'), s = e.target.closest('[data-sv]');
+  if (v) { const p = voParts[+v.dataset.pv]; voPreview(p.name, p.bytes); $('#vo-pv').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+  if (s) { const p = voParts[+s.dataset.sv]; saveBytes(p.bytes, F.safeName(p.name), F.previewKind(p.name)?.type || 'application/octet-stream'); }
+});
 $('#vo-file').addEventListener('change', async (e) => {
   const f = e.target.files[0]; if (!f) return; const out = $('#vo-out');
-  $('#vo-name').textContent = `${f.name} · ${kb(f.size)}`; $('#vo-save').classList.add('hide'); voOpened = null;
+  $('#vo-name').textContent = `${f.name} · ${kb(f.size)}`; $('#vo-save').classList.add('hide'); voOpened = null; voParts = null; voList(); voPreview('', new Uint8Array(0));
   out.innerHTML = okLi(null, 'Checking the signature…'); await tick();
   try {
     const bytes = await readFile(f);
@@ -1877,10 +1923,13 @@ $('#vo-file').addEventListener('change', async (e) => {
     const c = contactBySig(info.fromPk), cHash = c ? C.parseCard(c.card).hashPk : null;
     const mineH = me && info.hashPk && C.hashId(info.hashPk) === C.hashId(me.hashPk);
     const hashLine = info.hashPk ? okLi(true, 'Hash signature checks out', `SLH-DSA (FIPS 205) · ${C.hashId(info.hashPk)}${mineH ? ' · your hash key' : cHash ? (C.hashId(cHash) === C.hashId(info.hashPk) ? ' · matches ' + c.name + '’s card' : ' · NOT the hash key on ' + c.name + '’s card') : ''}`) : okLi(null, 'No hash signature', 'sealed before 0.7 or without the SLH-DSA option');
-    if (!me) { out.innerHTML = okLi(true, `Signed by ${by}`, `${info.meta.name} · ${kb(info.meta.size)}`) + hashLine + okLi(null, 'Unlock your key to open it', ''); return; }
+    const what = info.meta.files > 1 ? `${info.meta.files} files · ${kb(info.meta.size)}` : `${info.meta.name} · ${kb(info.meta.size)}`;
+    if (!me) { out.innerHTML = okLi(true, `Signed by ${by}`, what) + hashLine + okLi(null, 'Unlock your key to open it', ''); return; }
     const o = withKeys((k) => F.openFile(k, bytes)); voOpened = o;
-    out.innerHTML = okLi(true, `Signed by ${by}`, 'ML-DSA-65 signature checks out') + hashLine + okLi(true, `Opened: ${o.meta.name}`, `${kb(o.meta.size)} · sealed ${when(o.meta.t)}`);
-    $('#vo-save').classList.remove('hide');
+    voParts = o.meta.files > 1 ? F.unbundle(o.data) : null;
+    out.innerHTML = okLi(true, `Signed by ${by}`, 'ML-DSA-65 signature checks out') + hashLine + okLi(true, voParts ? `Opened: ${voParts.length} files` : `Opened: ${o.meta.name}`, `${kb(o.meta.size)} · sealed ${when(o.meta.t)}`);
+    $('#vo-save').textContent = voParts ? 'Save all (.zip)' : 'Save the original'; $('#vo-save').classList.remove('hide');
+    voList(); if (!voParts) voPreview(o.meta.name, o.data);
   } catch (err) { out.innerHTML = okLi(false, err.message); }
 });
 $('#vo-save').addEventListener('click', () => { if (voOpened) saveBytes(voOpened.data, F.safeName(voOpened.meta.name), voOpened.meta.type); });

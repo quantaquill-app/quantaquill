@@ -356,6 +356,16 @@ export async function keyOf(addr, f = fetch) {
   return h.current ? { ...h.current, owner: h.owner, count: h.records, history: h } : null;
 }
 
+// 0.29: the key to seal a file or message to, for an address. Throws a plain reason when there is none to use.
+export async function sealKeyOf(addr, f = fetch) {
+  const a = String(addr).trim().toLowerCase();
+  if (!isAddr(a)) throw new Error('Enter a full 0x address (42 characters).');
+  const k = await keyOf(a, f);
+  if (!k) throw new Error('This address has not published a Quantaquill key yet, so nothing can be sealed to it. Ask them to publish their key on the Messages page.');
+  if (k.revoked) throw new Error('This address revoked its key, so nothing will be sealed to it. Ask them to publish a new one.');
+  return { ...k, addr: a };
+}
+
 // ---------- Quantum Lookup ----------
 // An address: its published key, its notary and claim records, and how many messages it sent and received.
 export async function byAddress(addr, f = fetch) {

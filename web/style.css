@@ -787,6 +787,7 @@ body.map-open{overflow:hidden}
 
 /* 0.28.2 the chart fits one screen: no search box, and smaller, tighter cards on wide screens */
 .map-top{display:none!important}
+.map-tree{max-width:1860px}
 @media (min-width:761px){
   .m-g li a{padding:5px 30px 5px 12px;border-radius:9px}
   .m-g li a b{font-size:14px}
@@ -801,3 +802,14 @@ body.map-open{overflow:hidden}
 }
 @media (min-width:1181px){.m-g li a{width:330px}.m-gh{width:170px}}
 @media (min-width:761px) and (max-width:1180px){.m-g li a{width:290px}.m-gh{width:140px}}
+
+/* 0.29 Quantum Vault upgrade: addresses, many files, preview */
+.vdir{margin-top:8px}.vdir label{cursor:pointer}
+.vaddr{display:flex;gap:10px;margin-top:6px}.vaddr input{flex:1;min-width:0;font:14px SplineMono,monospace}
+.vfiles{margin-top:12px;max-height:320px;overflow:auto}.vfiles li{gap:8px;align-items:center}.vfiles .grow{min-width:0;overflow-wrap:anywhere}
+.btn.sm{padding:6px 12px;font-size:12px}
+.vpv{margin-top:14px;border:1px solid rgba(243,238,229,.16);border-radius:10px;padding:12px;background:rgba(0,0,0,.25)}
+.vpv img{display:block;max-width:100%;max-height:520px;margin:8px auto 0;border-radius:6px}
+.vpv iframe{display:block;width:100%;height:520px;border:0;margin-top:8px;border-radius:6px;background:#fff}
+.vpv pre{margin-top:8px;max-height:420px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.5 SplineMono,monospace;color:#e7e0d4}
+.vto label{white-space:nowrap}

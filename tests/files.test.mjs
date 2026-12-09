@@ -76,3 +76,44 @@ test('key card: new 3200-byte card and old 3168-byte card give the same fingerpr
   assert.deepEqual(n.hashPk, alice.hashPk); assert.equal(o.hashPk, null);
   assert.match(C.hashId(alice.hashPk), /^H-[0-9A-F]{4}(-[0-9A-F]{4}){3}$/);
 });
+
+// ---------- 0.29 ----------
+import * as B from '../src/book.js';
+import { chain, o as on } from './chain.mjs';
+import * as MS from '../src/messages.js';
+test('many files seal as one bundle and come back by name', () => {
+  const files = [{ name: 'deed.pdf', bytes: rnd(3000) }, { name: 'photos/a.jpg', bytes: rnd(F.CHUNK + 5) }, { name: 'deed.pdf', bytes: rnd(10) }, { name: 'empty.txt', bytes: new Uint8Array(0) }];
+  const s = F.sealFiles(alice, [alice, bob], files, { name: 'Papers', hash: true });
+  const o = F.openFile(bob, s);
+  assert.equal(o.meta.name, 'Papers.zip'); assert.equal(o.meta.type, 'application/zip'); assert.equal(o.meta.files, 4); assert.equal(o.hashSigned, true);
+  const u = F.unbundle(o.data);
+  assert.deepEqual(u.map((x) => x.name), ['deed.pdf', 'photos/a.jpg', 'deed (2).pdf', 'empty.txt']);
+  u.forEach((x, i) => assert.equal(F.fileHash(x.bytes), F.fileHash(files[i].bytes)));
+});
+test('one file is sealed as itself, not as a bundle', () => {
+  const o = F.openFile(alice, F.sealFiles(alice, [alice], [{ name: 'a.txt', type: 'text/plain', bytes: rnd(50) }]));
+  assert.equal(o.meta.name, 'a.txt'); assert.equal(o.meta.files, undefined);
+});
+test('bundle paths are cleaned and bad zips are refused', () => {
+  assert.equal(F.safePath('../../etc/passwd'), 'etc/passwd'); assert.equal(F.safePath('/a/./b\u0000.txt'), 'a/b.txt'); assert.equal(F.safePath('..'), 'file');
+  const z = F.bundle([{ name: '../x.txt', bytes: rnd(100) }]);
+  assert.equal(F.unbundle(z)[0].name, 'x.txt');
+  const t = z.slice(); t[40] ^= 1; assert.equal(F.unbundle(t), null); // a changed byte fails the CRC
+  assert.equal(F.unbundle(rnd(500)), null);
+  assert.throws(() => F.bundle([]), /at least one/);
+});
+test('bundle crc32 matches the standard value', () => { assert.equal(F.crc32(new TextEncoder().encode('123456789')), 0xcbf43926); });
+test('preview only for known kinds, by name', () => {
+  assert.equal(F.previewKind('a.PNG').kind, 'image'); assert.equal(F.previewKind('x.pdf').type, 'application/pdf'); assert.equal(F.previewKind('n.md').kind, 'text');
+  assert.equal(F.previewKind('a.svg'), null); assert.equal(F.previewKind('page.htm'), null); assert.equal(F.previewKind('noext'), null);
+});
+test('seal to a 0x address: key read from QuillBook', async () => {
+  const net = chain(), addr = '0x' + 'ab'.repeat(20);
+  await assert.rejects(B.sealKeyOf(addr, net.f), /not published/);
+  await assert.rejects(B.sealKeyOf('0x12', net.f), /full 0x address/);
+  await B.send(await MS.prepareKey(bob, on(net, addr)));
+  const k = await B.sealKeyOf(addr.toUpperCase().replace('0X', '0x'), net.f);
+  assert.equal(k.addr, addr);
+  const o = F.openFile(bob, F.sealFiles(alice, [alice, k], [{ name: 'a', bytes: rnd(10) }, { name: 'b', bytes: rnd(10) }]));
+  assert.equal(F.unbundle(o.data).length, 2);
+});

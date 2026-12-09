@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.29.0 — 2026-12-09
+
+Quantum Vault upgrade.
+
+- **Seal to any 0x address.** Type an address on the Vault page and its current key is read from QuillBook, checked (proof, rotations, revocations) and added as a recipient. No key card swap first. Addresses without a key, or whose key was revoked, are refused with the reason.
+- **Many files, one seal.** Pick several files or a whole folder. They are packed into one plain ZIP (no compression, folders kept, repeated names get " (2)") and sealed as one `.qqf`, up to 200 MB in total and 500 files. After opening, every file is listed and can be saved on its own, or all together as the .zip.
+- **See it before you save.** After opening, photos (PNG, JPEG, GIF, WebP, AVIF, BMP), PDFs and text files can be viewed in the page. The kind is taken from the file name and the preview is built with that fixed type; nothing leaves the device. Text shows the first 512 KB.
+- CLI: `quill seal a.pdf b.jpg --to 0x…` seals several files into one; `quill open` says how many files are inside.
+- The page now allows `frame-src blob:` so a PDF made on the device can be shown in the page.
+
+## 0.28.3 — 2026-12-09
+
+- On wide screens the chart now uses the full width: Quantaquill moves further left and the tools further right.
+
 ## 0.28.2 — 2026-12-09
 
 - **The tool chart now fits on one screen.** The cards are smaller and closer together, so all 20 tools show at once.

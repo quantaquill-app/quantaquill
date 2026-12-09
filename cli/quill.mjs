@@ -22,7 +22,7 @@ import * as ST from '../src/status.js';
 import * as QA from '../src/agent.js';
 import { serveStdio } from '../src/mcp.js';
 
-export const VERSION = '0.28.2';
+export const VERSION = '0.29.0';
 const KEYFILE = process.env.QUILL_KEY || path.join(os.homedir(), '.quantaquill', 'key.json');
 const out = (s = '') => process.stdout.write(s + '\n');
 const fail = (s) => { process.stderr.write('quill: ' + s + '\n'); process.exit(1); };
@@ -36,9 +36,9 @@ const HELP = `Quantaquill CLI ${VERSION}: quantum-safe tools from your terminal.
   quill key show                   fingerprint and key card
   quill sign <file>                sign with ML-DSA-65 + SLH-DSA, writes <file>.qqs
   quill verify <file> [sig.qqs]    check a signature and that the file is unchanged
-  quill seal <file> --to <0x…|card> [--to …]
+  quill seal <file> [more…] --to <0x…|card> [--to …]
                                    seal for an address that published its key, or a key card;
-                                   sealed to you too. Writes <file>.qqf
+                                   sealed to you too. Writes <file>.qqf (several files: one .zip inside)
   quill open <file.qqf> [--out f]  open a sealed file with your key
   quill hash <file>                SHA-256, as used by the Notary
   quill lookup <0x…|hash|tx|file>  Quantum Lookup on Robinhood Chain
@@ -209,18 +209,20 @@ export async function main(argv) {
       if (!r.ok) process.exit(1); return;
     }
     case 'seal': {
-      const f = o._[0], bytes = read(f);
+      const fl = o._; if (!fl.length) fail('quill seal <file> [more files…] --to <0x…|card>');
       if (!o.to.length) fail('Who is it for? Add --to <0x address or key card>.');
       const rs = []; for (const x of o.to) rs.push(await recipient(x));
       const me = await loadKey();
-      const sealed = F.sealFile(me, [...rs, { kemPk: me.kemPk }], bytes, { name: path.basename(f), hash: true });
-      out(`Sealed for ${rs.length} key${rs.length > 1 ? 's' : ''} and you\n→ ${writeNew(o.out || f + F.EXT, sealed)}`); return;
+      const files = fl.map((f) => ({ name: path.basename(f), bytes: read(f) }));
+      let sealed; try { sealed = F.sealFiles(me, [...rs, { kemPk: me.kemPk }], files, { name: `${files.length} files`, hash: true }); } catch (e) { fail(e.message); }
+      const dest = o.out || (files.length > 1 ? `${files.length}-files.zip` : fl[0]) + F.EXT;
+      out(`Sealed ${files.length > 1 ? files.length + ' files ' : ''}for ${rs.length} key${rs.length > 1 ? 's' : ''} and you\n→ ${writeNew(dest, sealed)}`); return;
     }
     case 'open': {
       const f = o._[0], me = await loadKey();
       let r; try { r = F.openFile(me, read(f)); } catch (e) { fail(e.message); }
       const dest = o.out || path.join(path.dirname(f), F.safeName(r.meta.name));
-      out(`✓ signature checked${r.hashSigned ? ' (ML-DSA-65 + SLH-DSA)' : ' (ML-DSA-65)'} · signer ${C.signerId(r.fromPk)}${r.fromPk.length === me.sigPk.length && r.fromPk.every((x, i) => x === me.sigPk[i]) ? ' (you)' : ''}\n→ ${writeNew(dest, r.data)}`); return;
+      out(`✓ signature checked${r.hashSigned ? ' (ML-DSA-65 + SLH-DSA)' : ' (ML-DSA-65)'} · signer ${C.signerId(r.fromPk)}${r.fromPk.length === me.sigPk.length && r.fromPk.every((x, i) => x === me.sigPk[i]) ? ' (you)' : ''}\n→ ${writeNew(dest, r.data)}${r.meta.files > 1 ? `  (${r.meta.files} files inside, a plain .zip)` : ''}`); return;
     }
     case 'hash': return out(sha256(read(o._[0])));
     case 'lookup': {

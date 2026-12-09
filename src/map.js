@@ -30,7 +30,7 @@ export function initMap({ onOpen, onClose } = {}) {
       // 0.28.2: a chart that reads left to right, Quantaquill, then the four branches, then every tool, packed
       // tight enough to fit on one screen
       const rw = rootA.offsetWidth || 200, gw = groups[0]?.btn.offsetWidth || 200, lw = groups[0]?.leaves[0]?.a.offsetWidth || 340;
-      const m = W > 1200 ? 90 : 36, gap = Math.min(240, Math.max(60, (W - m * 2 - rw - gw - lw) / 2)), x0 = Math.max(28, (W - rw - gw - lw - gap * 2) / 2);
+      const m = W > 1200 ? 90 : 36, gap = Math.min(380, Math.max(60, (W - m * 2 - rw - gw - lw) / 2)), x0 = Math.max(28, (W - rw - gw - lw - gap * 2) / 2);
       const xg = x0 + rw + gap, xl = xg + gw + gap, step = 33, band = 14;
       let y = 30; const tops = groups.map((g) => { const t = y; y += g.leaves.length * step + band; return t; }); H = y - band + 30;
       put('root', x0 + rw, H / 2, 'root', rootA, 0, x0);
