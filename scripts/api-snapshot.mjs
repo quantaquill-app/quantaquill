@@ -32,14 +32,14 @@ const block = parseInt(await B.rpc('eth_blockNumber', []), 16);
 const meta = { snapshot: now, block, note: 'Snapshot of QuillBook, refreshed about every hour. For a live check of anything not listed here, use quantaquill.com.' };
 
 const agents = await run('agent', {});
-const agentBy = Object.fromEntries((agents.data?.agents || []).map((x) => [x.address, x]));
 put('agents.json', { ...meta, agents });
 const A = [];
 for (const a of [...addrs].sort()) {
   const [key, history, security, vfor, vby] = [await run('key', { address: a }), await run('history', { address: a }), await run('security', { address: a }), await run('vouches', { address: a, direction: 'for' }), await run('vouches', { address: a, direction: 'by' })];
   const lookup = await run('lookup', { query: a });
-  const agent = agentBy[a] || null;
-  put(`address/${a}.json`, { ...meta, address: a, agent, key, history, security, vouches_for: vfor, vouches_by: vby, lookup });
+  const ag = await run('agent', { address: a });
+  const agent = ag.data?.agent || null, agent_keys = ag?.data?.agent_keys || [];
+  put(`address/${a}.json`, { ...meta, address: a, agent, agent_keys, key, history, security, vouches_for: vfor, vouches_by: vby, lookup });
   A.push({ address: a, agent: agent ? agent.name : null, key: key.data?.current_key?.id || null, summary: key.text || key.error, security: security.data?.score ?? null, get: `${SITE}/address/${a}.json` });
 }
 const H = [];

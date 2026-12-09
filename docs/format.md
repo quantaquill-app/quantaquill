@@ -181,7 +181,36 @@ Both signatures cover:
 
     quantaquill.agent-receipt/v1\nchain:4663\nagent:<address>\nt:<ms>\nquestion:<sha3 hex>\nanswer:<sha3 hex>\nsources:<SHA3-256 hex of the sources JSON array>\n
 
-Question up to 8000 bytes, answer up to 16000, up to 20 sources of up to 300 bytes each. A receipt checks out when the ML-DSA signature verifies under a key in the agent address's history that was published before `t` and not revoked before `t`, the question and answer text (when present) match their hashes, and `sig_hash`, when present, verifies under that key's SLH-DSA public key. `t` is the signer's clock: it is checked against the key history but nothing anchors it on chain.
+Question up to 8000 bytes, answer up to 16000, up to 20 sources of up to 300 bytes each. A receipt checks out when the ML-DSA signature verifies under a key in the agent address's history that was published before `t` and not revoked before `t`, the question and answer text (when present) match their hashes, and `sig_hash`, when present, verifies under that key's SLH-DSA public key. From 0.28, `key` may instead be an agent key id: the signatures must then verify under an agent key the agent address issued, and `t` must fall in that agent key's window. `t` is the signer's clock: it is checked against the key history but nothing anchors it on chain.
+
+### Agent key and revoke (0.28+)
+
+Same registry address and sender rules.
+
+    agent key "QQI1" | 0x02 | expires (u32, unix seconds, big-endian) | ML-DSA-65 public key (1952) | SLH-DSA public key (32)
+              | owner signature (ML-DSA-65, 3309) | proof-of-possession signature by the agent key (ML-DSA-65, 3309)
+    revoke    "QQI1" | 0x03 | agent key hash (32) | from (u32, unix seconds) | owner signature (ML-DSA-65, 3309)
+
+An agent key record is 8611 bytes. Agent key hash = SHA3-256(ML-DSA public key || SLH-DSA public key). Agent key id:
+`A-` and the first 16 hex digits of that hash, in groups of four, uppercase.
+
+Signed messages (both owner signature and proof of possession sign the first):
+
+    agent key quantaquill.agent-key/v1\nchain:4663\nowner:<address>\nexpires:<seconds>\n || agent key hash
+    revoke    quantaquill.agent-key-revoke/v1\nchain:4663\nowner:<address>\nfrom:<seconds>\n || agent key hash
+
+Rules: an agent key counts if the owner signature checks against a key the sender had in force at that block, the
+proof of possession checks under the agent key, and `expires` is after the block time and at most 366 days after it.
+Only the first counted record of an agent key counts. A revoke counts if its owner signature checks the same way; its
+`from` is clamped to no later than the revoke's block time. The agent key is in force from its block until the
+earliest of: `expires`, a counted revoke's `from`, and the revoke time of the owner key that signed it.
+
+Agent key file (`.qqak.json`, kept off chain on the agent's machine):
+
+    { "v": "quill-agent-key/1", "chain": 4663, "owner": "<address>", "id": "A-…", "expires": "<ISO 8601>",
+      "seed": "<base64url>" }   or, locked:   "locked": { scrypt + AES-256-GCM, as the key file passphrase lock }
+
+The seed derives the agent key exactly as a Quantaquill seed derives a key.
 
 ## Size
 

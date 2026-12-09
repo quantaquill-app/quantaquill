@@ -22,7 +22,7 @@ import * as ST from '../src/status.js';
 import * as QA from '../src/agent.js';
 import { serveStdio } from '../src/mcp.js';
 
-export const VERSION = '0.27.0';
+export const VERSION = '0.28.0';
 const KEYFILE = process.env.QUILL_KEY || path.join(os.homedir(), '.quantaquill', 'key.json');
 const out = (s = '') => process.stdout.write(s + '\n');
 const fail = (s) => { process.stderr.write('quill: ' + s + '\n'); process.exit(1); };
@@ -60,9 +60,13 @@ const HELP = `Quantaquill CLI ${VERSION}: quantum-safe tools from your terminal.
   quill timeseal code <qql1:…>     read an opening code: topic, time and the sealed answer
   quill agent <0x…>               Quantum Agent: the agent an address registered, and its key
   quill agent list                 every registered agent
+  quill agent keys <0x…>           Agent Key (0.28): the agent keys an address issued, and their status
   quill receipt sign --agent <0x…> --in <file.json | -> [--hash] [--no-text] [--out f]
                                    sign an answer as your agent. Input JSON: {"question","answer","sources"}.
                                    No transaction. --hash adds SLH-DSA; --no-text keeps only hashes
+  quill receipt sign --agent-key <key.qqak.json> --in <file.json | -> [...]
+                                   sign with an agent key instead of your own key (issue one on the Agent page).
+                                   A locked agent key asks for its passphrase, or reads QUILL_AGENT_PASSPHRASE
   quill receipt verify <receipt.qqr.json>
                                    check a receipt against the agent's key history on chain
   quill inbox <0x…> [--sent]       read your Quantum Messages (and receipts)
@@ -122,7 +126,7 @@ function opts(args) {
     if (a === '--to') o.to.push(args[++i]); else if (a === '--out') o.out = args[++i]; else if (a === '--sent') o.sent = true; else if (a === '--by') o.by = true; else if (a === '--sign') o.sign = true;
     else if (a === '--project') o.project = args[++i]; else if (a === '--version') o.ver = args[++i]; else if (a === '--key') o.key = args[++i];
     else if (a === '--sums') o.sums = args[++i]; else if (a === '--chain') o.chain = true; else if (a === '--hash-only') o.hashOnly = true;
-    else if (a === '--agent') o.agent = args[++i]; else if (a === '--in') o.in = args[++i]; else if (a === '--hash') o.hash = true; else if (a === '--no-text') o.noText = true; else if (a === '--source') o.source.push(args[++i]); else o._.push(a);
+    else if (a === '--agent') o.agent = args[++i]; else if (a === '--in') o.in = args[++i]; else if (a === '--hash') o.hash = true; else if (a === '--no-text') o.noText = true; else if (a === '--source') o.source.push(args[++i]); else if (a === '--agent-key') o.agentKey = args[++i]; else o._.push(a);
   }
   return o;
 }
@@ -420,7 +424,15 @@ export async function main(argv) {
         for (const a of all) out(`${a.owner}  ${lab(a)}${a.profile.url ? '\n  ' + a.profile.url : ''}`);
         return;
       }
-      const a = o._[0]; if (!B.isAddr(a || '')) fail('quill agent <0x address>  or  quill agent list');
+      if (o._[0] === 'keys') {
+        const a = o._[1]; if (!B.isAddr(a || '')) fail('quill agent keys <0x address>');
+        let ks; try { ks = await QA.agentKeysOf(a); } catch (e) { fail(e.message); }
+        if (!ks.length) return out(`${a.toLowerCase()}\nno agent keys issued (Agent Key, 0.28)`);
+        out(a.toLowerCase());
+        for (const k of ks) out(`${k.id}  ${k.status.toUpperCase()}\n  issued ${when(k.since.time)} by key ${k.signedBy} · expires ${when(k.expires)}${k.revoked ? ` · revoked for receipts from ${when(k.revoked.from)}` : ''}${k.status === 'owner key revoked' ? ` · owner key revoked ${when(k.end)}` : ''}\n  ${B.txLink(k.since.tx)}`);
+        return;
+      }
+      const a = o._[0]; if (!B.isAddr(a || '')) fail('quill agent <0x address>  or  quill agent list  or  quill agent keys <0x address>');
       let g; try { g = await QA.agentOf(a); } catch (e) { fail(e.message); }
       if (!g) return out(`${a.toLowerCase()}\nno agent registered (Quantum Agent, 0.27)`);
       out(`${g.owner}\nagent    ${lab(g)}`);
@@ -432,11 +444,21 @@ export async function main(argv) {
     }
     case 'receipt': {
       if (o._[0] === 'sign') {
-        if (!B.isAddr(o.agent || '')) fail('quill receipt sign --agent <0x address that published your key> --in <file.json | ->');
+        let ak = null;
+        if (o.agentKey) {
+          const txt = Buffer.from(read(o.agentKey)).toString('utf8');
+          let info; try { info = QA.readAgentKeyFile(txt); } catch (e) { fail(e.message); }
+          const pass = info.locked ? process.env.QUILL_AGENT_PASSPHRASE || (await ask('Agent key passphrase: ', true)) : '';
+          try { ak = await QA.loadAgentKey(txt, pass); } catch (e) { fail(e.message); }
+          if (o.agent && o.agent.toLowerCase() !== ak.owner) fail(`This agent key was issued by ${ak.owner}, not ${o.agent}.`);
+          o.agent = ak.owner;
+          if (ak.expires && ak.expires <= Date.now()) fail(`This agent key expired ${when(ak.expires)}. Issue a new one on the Agent page.`);
+        }
+        if (!B.isAddr(o.agent || '')) fail('quill receipt sign --agent <0x address that published your key> --in <file.json | ->  or  --agent-key <key.qqak.json>');
         if (!o.in) fail('Add --in <file.json> (or --in - to read JSON from stdin): {"question":"…","answer":"…","sources":["…"]}');
         const raw = o.in === '-' ? fs.readFileSync(0, 'utf8') : Buffer.from(read(o.in)).toString('utf8');
         let x; try { x = JSON.parse(raw); } catch { fail('The input is not valid JSON.'); }
-        const me = await loadKey();
+        const me = ak || (await loadKey());
         let r; try { r = QA.signReceipt(me, { agent: o.agent, question: x.question, answer: x.answer, sources: [...(x.sources || []), ...o.source], hash: !!o.hash, keepText: !o.noText }); } catch (e) { fail(e.message); }
         const txt = JSON.stringify(r, null, 2);
         if (o.out) { process.stderr.write(`Signed with ${me.id}${o.hash ? ' (ML-DSA-65 + SLH-DSA)' : ' (ML-DSA-65)'}\n`); out(`→ ${writeNew(o.out, Buffer.from(txt + '\n'))}`); } else out(txt);
@@ -449,7 +471,7 @@ export async function main(argv) {
         out(`agent    ${c.agent}${c.profile ? ' · ' + c.profile.profile.name + (c.profile.retired ? ' (retired)' : '') : ' · not registered'}`);
         out(`time     ${when(c.t)} (the agent's own clock)`);
         m(c.dsaOk, `ML-DSA-65 signature${c.keyId ? ' · key ' + c.keyId : ''}`);
-        m(c.dsaOk ? c.status === 'current' || c.status === 'earlier' : false, c.status === 'current' ? 'key in force now' : c.status === 'earlier' ? 'an earlier key of this address, in force at that time' : c.status === 'before' ? 'key published after this time' : c.status === 'revoked' ? 'key revoked before this time' : 'not a key this address published');
+        m(c.dsaOk ? c.status === 'current' || c.status === 'earlier' || c.status === 'agent key' : false, c.status === 'current' ? 'key in force now' : c.status === 'earlier' ? 'an earlier key of this address, in force at that time' : c.status === 'agent key' ? `an agent key this address issued (with ${c.agentKey.signedBy}), in force at that time` : c.status === 'before' ? 'key published after this time' : c.status === 'revoked' ? 'key revoked before this time' : c.status === 'agent key expired' ? 'agent key expired before this time' : c.status === 'agent key revoked' ? 'agent key revoked for this time' : c.status === 'owner key revoked' ? 'the owner key that issued this agent key was revoked before this time' : 'not a key this address published');
         if (c.slhOk !== null) m(c.slhOk, 'SLH-DSA signature (hash-based)');
         m(c.questionOk, c.questionOk === null ? 'question not included (hash only)' : 'question matches its hash');
         m(c.answerOk, c.answerOk === null ? 'answer not included (hash only)' : 'answer matches its hash');

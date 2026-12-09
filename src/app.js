@@ -1631,12 +1631,13 @@ $('#vc-out').addEventListener('click', async (e) => {
     vcList(p.owner);
   } catch (err) { st.classList.add('bad'); st.textContent = err.message || 'Cancelled.'; b.disabled = false; }
 });
-// ---------------- Quantum Agent (0.27) ----------------
+// ---------------- Quantum Agent (0.27) and Agent Key (0.28) ----------------
 const safeUrl = (u) => (/^https:\/\//i.test(u || '') ? u : '');
 function agentLine(a) {
   const p = a.profile, u = safeUrl(p.url);
   return okLi(a.retired ? null : true, `${a.retired ? 'Retired agent' : 'Registered agent'} · ${p.name}`, `${p.about ? p.about + ' · ' : ''}since ${when(a.since.time)}${a.retired ? ' · retired ' + when(a.retired.time) : ''} · profile signed by ${a.signedBy}`)
-    + `<p class="fine">${u ? `<a class="ul" href="${esc(u)}" target="_blank" rel="noopener nofollow">${esc(u)}</a> · ` : ''}${txA(a.updated.tx)}</p>`;
+    + `<p class="fine">${u ? `<a class="ul" href="${esc(u)}" target="_blank" rel="noopener nofollow">${esc(u)}</a> · ` : ''}${txA(a.updated.tx)}</p>`
+    + (a.keys && a.keys.length ? `<p class="fine mono">agent keys: ${a.keys.map((k) => `${esc(k.id)} ${esc(k.status)}${k.status === 'active' ? ' until ' + esc(when(k.end)) : ''}`).join(' · ')}</p>` : '');
 }
 const agN = () => { const n = new TextEncoder().encode($('#qa-about').value.trim()).length; $('#qa-n').textContent = n ? `${n} / ${QA.LIMIT.about} bytes` : ''; };
 $('#qa-about').addEventListener('input', agN);
@@ -1676,21 +1677,103 @@ $('#qa-retire').addEventListener('click', async () => {
   } catch (e) { st.classList.add('bad'); st.textContent = e.message || 'Cancelled.'; }
   finally { b.disabled = false; }
 });
-let agLast = null;
-$('#qa-sign').addEventListener('click', () => {
-  if (!me) return nav('/keys');
-  const st = $('#qa-sst'); st.className = 'nv-out';
-  try {
-    agLast = QA.signReceipt(me, { agent: $('#qa-addr').value.trim(), question: $('#qa-q').value, answer: $('#qa-a').value, sources: $('#qa-src').value, hash: $('#qa-hash').checked, keepText: !$('#qa-bare').checked });
-    const txt = JSON.stringify(agLast, null, 2);
-    st.classList.add('ok'); st.innerHTML = `<b>Signed.</b> Key ${esc(me.id)} · ${agLast.sig_hash ? 'ML-DSA-65 + SLH-DSA' : 'ML-DSA-65'} · ${nf(new TextEncoder().encode(txt).length)} bytes. It checks out only if ${esc(B.short(agLast.agent))} has this key published.`;
-    $('#qa-save').classList.remove('hide'); $('#qa-copy').classList.remove('hide');
-  } catch (e) { agLast = null; st.classList.add('bad'); st.textContent = e.message; $('#qa-save').classList.add('hide'); $('#qa-copy').classList.add('hide'); }
+let agLast = null, agKey = null, agKeyText = '';
+const agSigner = () => agKey || me;
+function agStale() {
+  if (!agLast) return;
+  agLast = null; $('#qa-save').classList.add('hide'); $('#qa-copy').classList.add('hide');
+  const st = $('#qa-sst'); st.className = 'nv-out'; st.textContent = 'Changed. Press Sign receipt again to make a new receipt.';
+}
+['#qa-addr', '#qa-q', '#qa-a', '#qa-src'].forEach((id) => $(id).addEventListener('input', agStale));
+['#qa-hash', '#qa-bare'].forEach((id) => $(id).addEventListener('change', agStale));
+function agKeyShow() {
+  const i = $('#qa-akinfo'); i.className = 'nv-out';
+  if (!agKey) { i.innerHTML = ''; return; }
+  i.classList.add('ok');
+  i.innerHTML = `<b>Signing with agent key ${esc(agKey.id)}</b> of ${esc(B.short(agKey.owner))}${agKey.expires ? ` · expires ${esc(when(agKey.expires))}` : ''}. <a class="ul" href="#" id="qa-akclear">Use my own key</a>`;
+  $('#qa-akclear').addEventListener('click', (e) => { e.preventDefault(); agKey = null; agKeyText = ''; $('#qa-akfname').textContent = 'Sign with an agent key file (.qqak.json), or leave empty to use your own key'; $('#qa-akrow').classList.add('hide'); agKeyShow(); agStale(); });
+  $('#qa-addr').value = agKey.owner; agStale();
+}
+async function agKeyLoad(pass = '') {
+  const i = $('#qa-akinfo'); i.className = 'nv-out'; i.textContent = pass ? 'Unlocking…' : 'Reading…';
+  try { agKey = await QA.loadAgentKey(agKeyText, pass); $('#qa-akrow').classList.add('hide'); $('#qa-akfpass').value = ''; agKeyShow(); }
+  catch (e) { agKey = null; i.classList.add('bad'); i.textContent = e.message; }
+}
+dropZone($('#qa-akdrop'), $('#qa-akfile'));
+$('#qa-akfile').addEventListener('change', async (e) => {
+  const f = e.target.files[0]; if (!f) return; e.target.value = '';
+  if (f.size > 20000) return toast('That file is too large to be an agent key.');
+  $('#qa-akfname').textContent = f.name; agKeyText = await f.text(); agKey = null;
+  let info; try { info = QA.readAgentKeyFile(agKeyText); } catch (err) { $('#qa-akinfo').className = 'nv-out bad'; $('#qa-akinfo').textContent = err.message; return; }
+  if (info.locked) { $('#qa-akrow').classList.remove('hide'); $('#qa-akinfo').className = 'nv-out'; $('#qa-akinfo').textContent = 'This agent key is locked. Give its passphrase.'; $('#qa-akfpass').focus(); }
+  else agKeyLoad();
 });
+$('#qa-akload').addEventListener('click', () => agKeyLoad($('#qa-akfpass').value));
+$('#qa-akfpass').addEventListener('keydown', (e) => { if (e.key === 'Enter') agKeyLoad($('#qa-akfpass').value); });
+$('#qa-sign').addEventListener('click', () => {
+  if (!agKey && !me) return nav('/keys');
+  const b = $('#qa-sign'), st = $('#qa-sst'), k = agSigner(); st.className = 'nv-out'; st.textContent = 'Signing…'; b.disabled = true;
+  $('#qa-save').classList.add('hide'); $('#qa-copy').classList.add('hide');
+  setTimeout(() => { // let "Signing…" paint first: SLH-DSA takes a moment
+    try {
+      if (agKey && agKey.expires && agKey.expires <= Date.now()) throw new Error(`This agent key expired ${when(agKey.expires)}. Issue a new one below.`);
+      agLast = QA.signReceipt(k, { agent: $('#qa-addr').value.trim(), question: $('#qa-q').value, answer: $('#qa-a').value, sources: $('#qa-src').value, hash: $('#qa-hash').checked, keepText: !$('#qa-bare').checked });
+      const txt = JSON.stringify(agLast, null, 2);
+      st.classList.add('ok'); st.innerHTML = `<b>Signed ${esc(new Date(agLast.t).toISOString().slice(11, 19))} UTC.</b> ${agKey ? 'Agent key' : 'Key'} ${esc(k.id)} · ${agLast.sig_hash ? 'ML-DSA-65 + SLH-DSA' : 'ML-DSA-65'} · ${agLast.question != null ? 'with text' : 'hashes only'} · ${nf(new TextEncoder().encode(txt).length)} bytes. It checks out only if ${esc(B.short(agLast.agent))} ${agKey ? 'issued this agent key' : 'has this key published'}.`;
+      $('#qa-save').classList.remove('hide'); $('#qa-copy').classList.remove('hide');
+    } catch (e) { agLast = null; st.classList.add('bad'); st.textContent = e.message; }
+    finally { b.disabled = false; }
+  }, 40);
+});
+// Agent Key (0.28): issue, download, list, revoke
+let akNew = null;
+$('#qa-ak-new').addEventListener('click', async () => {
+  if (!me) return nav('/keys');
+  const b = $('#qa-ak-new'), st = $('#qa-ak-st'); b.disabled = true; st.className = 'nv-out'; $('#qa-ak-save').classList.add('hide'); akNew = null;
+  try {
+    const pass = $('#qa-akpass').value;
+    if (pass && pass.length < 10) throw new Error('A key file passphrase is at least 10 characters, or leave it empty.');
+    st.textContent = 'Making a new agent key and simulating…';
+    const p = await QA.prepareAgentKey(me, { days: +$('#qa-days').value });
+    const h = await sendStep(p, st, '');
+    st.textContent = 'On chain. Preparing the key file…';
+    akNew = { name: `agent-key-${p.agentKey.id}${QA.AK_EXT}`, text: await QA.agentKeyFile(p.agentKey, p.owner, p.expires, pass) };
+    $('#qa-akpass').value = '';
+    st.classList.add('ok'); st.innerHTML = `<b>Agent key ${esc(p.agentKey.id)} issued.</b> Signed over by your key ${esc(me.id)} · expires ${esc(new Date(p.expires * 1000).toISOString().slice(0, 16).replace('T', ' '))} UTC${pass ? ' · file locked with your passphrase' : ' · file not locked'}. Download the key file now: it is shown only once. ${txA(h)}`;
+    $('#qa-ak-save').classList.remove('hide');
+  } catch (e) { st.classList.add('bad'); st.textContent = e.message || 'Cancelled.'; }
+  finally { b.disabled = false; }
+});
+$('#qa-ak-save').addEventListener('click', () => { if (akNew) saveBytes(new TextEncoder().encode(akNew.text), akNew.name, 'application/json'); });
+async function akList() {
+  const out = $('#qa-ak-out'); out.innerHTML = '<p class="mono note">Reading your agent keys from Robinhood Chain…</p>';
+  try {
+    const addr = await B.account(), ks = await QA.agentKeysOf(addr);
+    if (!ks.length) { out.innerHTML = okLi(null, `${B.short(addr)} has issued no agent keys`, 'Press Issue agent key.'); return; }
+    out.innerHTML = `<ul class="list">${ks.slice().reverse().map((k) => `<li><span class="grow"><b class="mono">${esc(k.id)}</b> · <span class="${k.status === 'active' ? 'ok' : 'bad'}">${esc(k.status)}</span><br><span class="mono">issued ${esc(when(k.since.time))} · ${k.status === 'active' ? 'until' : 'ended'} ${esc(when(k.end))}${k.revoked ? ' · revoked for receipts from ' + esc(when(k.revoked.from)) : ''} · signed by ${esc(k.signedBy)}</span></span>${k.status === 'active' && !k.revoked ? `<button class="btn ghost" type="button" data-akrev="${esc(k.id)}">Revoke</button>` : ''}</li>`).join('')}</ul>`;
+    out.querySelectorAll('[data-akrev]').forEach((x) => x.addEventListener('click', () => akRevoke(x.dataset.akrev)));
+  } catch (e) { out.innerHTML = okLi(false, 'Could not read your agent keys', e.message || 'Cancelled.'); }
+}
+async function akRevoke(id) {
+  if (!me) return nav('/keys');
+  const ans = prompt(`Revoke agent key ${id}.\n\nReceipts it signed from what time on should stop counting? Leave as is for now, or type an earlier UTC time (YYYY-MM-DD HH:MM).`, new Date().toISOString().slice(0, 16).replace('T', ' '));
+  if (ans == null) return;
+  const a = ans.trim(), st = $('#qa-ak-st'); st.className = 'nv-out';
+  const t = a === '' ? Date.now() : /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}$/.test(a) ? Date.parse(a.replace(' ', 'T') + ':00Z') : NaN;
+  if (!Number.isFinite(t)) { st.classList.add('bad'); st.textContent = 'That time is not in the form YYYY-MM-DD HH:MM (UTC).'; return; }
+  try {
+    st.textContent = 'Simulating…';
+    const p = await QA.prepareAgentKeyRevoke(me, id, { from: Math.floor(Math.min(t, Date.now()) / 1000) });
+    const h = await sendStep(p, st, '');
+    st.classList.add('ok'); st.innerHTML = `<b>Agent key ${esc(id)} revoked.</b> Its receipts dated from ${esc(new Date(Math.min(t, Date.now())).toISOString().slice(0, 16).replace('T', ' '))} UTC on no longer check out. ${txA(h)}`;
+    akList();
+  } catch (e) { st.classList.add('bad'); st.textContent = e.message || 'Cancelled.'; }
+}
+$('#qa-ak-list').addEventListener('click', akList);
 $('#qa-save').addEventListener('click', () => { if (agLast) saveBytes(new TextEncoder().encode(JSON.stringify(agLast, null, 2) + '\n'), `receipt-${new Date(agLast.t).toISOString().slice(0, 19).replace(/[:T]/g, '-')}${QA.EXT}`, 'application/json'); });
 $('#qa-copy').addEventListener('click', () => { if (agLast) copy(JSON.stringify(agLast, null, 2), 'Receipt copied'); });
 function receiptBlock(c) {
-  const p = c.profile, st = { current: 'the key this address has in force', earlier: 'an earlier key of this address, in force at that time', before: 'a key published after the time it claims', revoked: 'a key revoked before the time it claims' };
+  const p = c.profile, st = { current: 'the key this address has in force', earlier: 'an earlier key of this address, in force at that time', before: 'a key published or issued after the time it claims', revoked: 'a key revoked before the time it claims', 'agent key': `an agent key this address issued with ${c.agentKey ? c.agentKey.signedBy : ''}, in force at that time`, 'agent key expired': 'an agent key that had expired by then', 'agent key revoked': 'an agent key revoked for that time', 'owner key revoked': 'an agent key whose owner key was revoked by then' };
   const rows = okLi(c.ok, c.ok ? 'Valid receipt' : 'Not valid', QA.why(c))
     + okLi(p ? (p.retired ? null : true) : null, p ? `Agent “${p.profile.name}”${p.retired ? ' (retired)' : ''}` : 'Agent not registered', c.agent)
     + okLi(c.dsaOk, 'ML-DSA-65 signature', c.keyId ? `key ${c.keyId} · ${st[c.status] || ''}` : 'matches no key this address published')

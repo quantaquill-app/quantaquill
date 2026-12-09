@@ -49,8 +49,8 @@ printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"q
 | `quill_agreements` | `sha256` | Agreements for a file: who must sign, who has, complete or not |
 | `quill_vouches` | `address`, `direction` (`for` or `by`) | Signed vouches about an address, or written by it |
 | `quill_timeseal` | `topic` | Every Quantum Seal on a topic: sealed, opened, counted, and the tally |
-| `quill_agent` | `address` (optional) | A registered Quantum Agent: name, link, what it does, the key that signed it, retired or not. With no address, every registered agent |
-| `quill_receipt` | `receipt`: the receipt JSON as a string | Checks a signed answer receipt (`.qqr.json`): which agent signed it, with which key, whether that key was in force at that time, and whether the question, answer and sources are unchanged |
+| `quill_agent` | `address` (optional) | A registered Quantum Agent: name, link, what it does, the key that signed it, retired or not, and its agent keys (0.28): status, issued, expires, ends, signed by. With no address, every registered agent |
+| `quill_receipt` | `receipt`: the receipt JSON as a string | Checks a signed answer receipt (`.qqr.json`): which agent signed it, with which key or agent key, whether that key was in force at that time, and whether the question, answer and sources are unchanged |
 | `quill_status` | none | Live checks: the RPC, QuillBook code matched byte for byte with its source, the QUILL token |
 
 Every tool is marked `readOnlyHint: true`. Each answer has a short text for the assistant and the same facts as structured JSON (`structuredContent`): times in UTC (ISO 8601), block numbers, transaction hashes and explorer links. No key bytes are returned, only fingerprints.

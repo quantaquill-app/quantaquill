@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.28.0 — 2026-12-09
+
+**Agent Key.** Your agent signs with its own key, never with yours.
+
+- **Issue an agent key** on the Agent page: a new ML-DSA-65 and SLH-DSA key made on your device, signed over by your Quantaquill key in one 0 ETH QuillBook record (`QQI1` kind `0x02`). The agent key signs the record too, so no one can publish a key they do not hold.
+- **It expires**: 7, 30, 90 or 365 days. **Revoke it** at any time with one more record (kind `0x03`), from now or from an earlier UTC time you choose. Revoking your own key also ends every agent key it signed.
+- **Key file** (`.qqak.json`), shown once, lockable with a passphrase (scrypt + AES-256-GCM). Keep it only where your agent runs.
+- **Receipts** signed with an agent key name it (`A-XXXX-…`) and check out only inside its window: after it was issued, before it expired or was revoked. The Agent page, `quill receipt verify` and Quill MCP show which agent key signed and its status.
+- **Agent page**: sign a receipt with an agent key file, list your agent keys with their status, revoke one.
+- **CLI 0.28.0**: `quill receipt sign --agent-key <file>` (passphrase from `QUILL_AGENT_PASSPHRASE` or asked), `quill agent keys <0x…>`.
+- **Quill MCP**: `quill_agent` returns `agent_keys`; `quill_receipt` names the agent key. Still read-only.
+- **Quill API**: each address file has its `agent_keys`.
+- Docs: docs/agent.md, and the agent key records and file in docs/format.md.
+- Tests: records, ids and key files, issue, sign and expiry, forged and copied records, revoke from a time, owner key revoked, and the MCP tools (126 tests in total).
+
+## 0.27.1 — 2026-12-09
+
+- Agent page: Sign receipt now shows "Signing…" while it works, and the time it signed (UTC).
+- Editing the question, answer or sources after signing clears the old receipt, so a stale receipt is never downloaded.
+
 ## 0.27.0 — 2026-12-09
 
 **Quantum Agent.** Give an AI agent a quantum-safe identity, and sign every answer it gives.
