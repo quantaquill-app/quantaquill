@@ -1,6 +1,7 @@
 // Quill MCP (0.26): Quantaquill for AI assistants, read-only. A Model Context Protocol server over stdio, built into
 // the CLI: `quill mcp`. An assistant that speaks MCP can look up an address's quantum-safe key and its history,
-// score how quantum-safe a wallet is, and check notary records, co-signers, agreements, vouches and seals.
+// score how quantum-safe a wallet is, and check notary records, co-signers, agreements, vouches and seals. Since 0.27 it
+// also reads the agent registry and checks agent receipts (Quantum Agent).
 //
 // Read-only by design: this file never loads a key, never asks for a passphrase, never signs and never sends a
 // transaction. Every tool only reads the public Robinhood Chain RPC. No dependencies: JSON-RPC 2.0, one message per
@@ -12,6 +13,7 @@ import * as CS from './cosign.js';
 import * as AG from './agreements.js';
 import * as V from './vouch.js';
 import * as TS from './timeseal.js';
+import * as QA from './agent.js';
 
 export const PROTOCOLS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 const iso = (t) => (t ? new Date(t).toISOString() : null);
@@ -122,6 +124,27 @@ export const TOOLS = [
       const seals = r.seals.map((x) => ({ mode: x.mode, by: x.by, opens_at: iso(x.opens), opened: x.opened ? { text: x.opened.text, early: !!x.opened.early } : null, counted: !!x.counted, valid: x.mode === 'signed' ? !!x.valid : null, note: x.mode === 'holder' ? 'ZK holder pass not checked here' : null, ...at(x) }));
       return { data: { topic: r.topic, topic_address: r.address, counted: r.counted, opened: r.opened, still_sealed: r.waiting, opened_early: r.early, tally: r.tally, seals }, text: seals.length ? `"${r.topic}": ${r.counted} counted, ${r.opened} opened, ${r.waiting} still sealed. Tally: ${Object.entries(r.tally).map(([k, n]) => `${n}× ${k}`).join(', ') || 'none yet'}.` : `No seals on "${r.topic}".` };
     } },
+  { name: 'quill_agent', title: 'Quantum Agent', description: 'The AI agent an address registered on QuillBook (name, link, what it does, the quantum-safe key it signs with), or every registered agent when no address is given.',
+    inputSchema: S({ address: { ...A, description: '0x address of the agent owner. Leave out to list every registered agent.' } }),
+    async run({ address }, f) {
+      const view = (a) => ({ address: a.owner, name: a.profile.name, url: a.profile.url || null, about: a.profile.about || null, retired: a.retired ? at(a.retired) : null, key_id: a.key && !a.key.revoked ? a.key.id : null, key_revoked: !!(a.key && a.key.revoked), profile_signed_by: a.signedBy, since: at(a.since), updated: at(a.updated) });
+      if (address == null || address === '') {
+        const list = (await QA.agents(f)).map(view);
+        return { data: { agents: list }, text: list.length ? `${list.length} registered agent${list.length > 1 ? 's' : ''}: ` + list.map((a) => `${a.name} (${a.address})${a.retired ? ', retired' : ''}`).join('; ') + '.' : 'No agents registered on QuillBook yet.' };
+      }
+      const g = await QA.agentOf(addr(address), f);
+      if (!g) return { data: { address: addr(address), agent: null }, text: `${addr(address)} has no registered agent.` };
+      const v = view(g);
+      return { data: { address: v.address, agent: v }, text: `${v.address} is the agent "${v.name}"${v.retired ? ' (retired)' : ''}${v.url ? `, ${v.url}` : ''}. Signs with key ${v.key_id || 'none in force'}.${v.about ? ' ' + v.about : ''}` };
+    } },
+  { name: 'quill_receipt', title: 'Check an agent receipt', description: 'Check a Quantaquill agent receipt (quill-receipt/1 JSON): was it signed by a key the agent address published and had in force at that time, and do the question, answer and sources match what was signed. Read-only.',
+    inputSchema: S({ receipt: { type: 'string', description: 'The receipt JSON, as text' } }, ['receipt']),
+    async run({ receipt }, f) {
+      const c = await QA.checkReceipt(typeof receipt === 'string' ? receipt : JSON.stringify(receipt), f);
+      const data = { valid: c.ok, reason: QA.why(c), agent: c.agent, agent_name: c.profile ? c.profile.profile.name : null, agent_retired: !!(c.profile && c.profile.retired), time: iso(c.t), time_note: 'the agent\'s own clock',
+        key_id: c.keyId, key: c.status, ml_dsa: c.dsaOk, slh_dsa: c.slhOk, question_matches: c.questionOk, answer_matches: c.answerOk, question: c.question, answer: c.answer, sources: c.sources };
+      return { data, text: `${c.ok ? 'Valid' : 'Not valid'}: ${data.reason} Agent ${c.agent}${data.agent_name ? ` ("${data.agent_name}")` : ''}, ${data.time}.` };
+    } },
   { name: 'quill_status', title: 'Live chain checks', description: 'Is the Robinhood Chain RPC answering, is the QuillBook contract on chain byte for byte the published source, and is the QUILL token contract there. Checked now.',
     inputSchema: S({}),
     async run(_, f) {
@@ -131,7 +154,7 @@ export const TOOLS = [
 ];
 for (const t of TOOLS) t.annotations = { title: t.title, readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true };
 
-export const INSTRUCTIONS = 'Quantaquill tools, read-only. They read QuillBook on Robinhood Chain (chain 4663): quantum-safe keys published by addresses, their history and Quantum Guard, notary records, co-signers, agreements, vouches and Quantum Seals. Nothing here can sign, send a transaction or touch a key. Times are UTC. A key marked revoked must never be sealed to. To write anything, the person uses quantaquill.com with their own wallet.';
+export const INSTRUCTIONS = 'Quantaquill tools, read-only. They read QuillBook on Robinhood Chain (chain 4663): quantum-safe keys published by addresses, their history and Quantum Guard, notary records, co-signers, agreements, vouches, Quantum Seals, registered AI agents and their signed receipts. Nothing here can sign, send a transaction or touch a key. Times are UTC. A key marked revoked must never be sealed to. To write anything, the person uses quantaquill.com with their own wallet.';
 
 // ---------- JSON-RPC ----------
 export function server({ version = '0.0.0', f = fetch } = {}) {

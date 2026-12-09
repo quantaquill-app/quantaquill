@@ -22,6 +22,7 @@ import * as R from './release.js';
 import * as TS from './timeseal.js';
 import * as SE from './security.js';
 import * as ST from './status.js';
+import * as QA from './agent.js';
 import { BYTECODE as BOOK_CODE } from './quillbook.js';
 
 const $ = (s) => document.querySelector(s);
@@ -975,7 +976,7 @@ function witnessBlock(s, offline = null) {
 }
 function lkRender(r) {
   if (r.type === 'address') {
-    return `<div class="lk-res"><p class="mono note">${esc(r.addr)}</p>${keyBlock(r.key)}
+    return `<div class="lk-res"><p class="mono note">${esc(r.addr)}</p>${r.agent ? agentLine(r.agent) : ''}${keyBlock(r.key)}
       <h4>Records</h4>${r.notes.length ? `<ul class="list">${r.notes.map((n) => noteLi(n)).join('')}</ul>` : '<p class="fine">No notary or claim records from this address on QuillBook.</p>'}
       <h4>Messages</h4><p>${nf(r.received)} received · ${nf(r.sent)} sent${r.cosigned ? ` · ${nf(r.cosigned)} file${r.cosigned > 1 ? 's' : ''} co-signed` : ''}${r.receiptsGiven ? ` · ${nf(r.receiptsGiven)} receipt${r.receiptsGiven > 1 ? 's' : ''} given` : ''}${r.agreements ? ` · ${nf(r.agreements)} agreement${r.agreements > 1 ? 's' : ''} made` : ''}${r.witnessed ? ` · ${nf(r.witnessed)} photo${r.witnessed > 1 ? 's' : ''} witnessed` : ''}. The words are sealed; only who and when are public. ${r.key ? `<a class="ul" href="/messages#to=${esc(r.addr)}">Write to this address</a>` : ''}</p>
       <h4>Vouches</h4>${vouchBlock(r.vouch)}<p class="fine"><button class="ul" type="button" data-vfor="${esc(r.addr)}">Vouch for this address</button></p></div>`;
@@ -1001,6 +1002,7 @@ function lkRender(r) {
     : x.type === 'vouch' ? `<li><span class="grow"><b>${x.v?.kind === 'withdraw' ? 'Vouch withdrawn' : 'Vouch'}</b> · <span class="mono">${esc(B.short(x.from))} → ${esc(B.short(x.to))}</span>${x.v?.kind === 'vouch' ? `<br>“${esc(x.v.text)}”` : ''}<br><span class="mono">${esc(when(x.time))} · block ${nf(x.block)}</span></span>${txA(x.tx)}</li>`
     : x.type === 'witness' ? `<li><span class="grow"><b>Witness</b> · by <span class="mono">${esc(B.short(x.from))}</span>${x.w ? ` · photo <a class="ul mono" href="/lookup#q=${esc(x.w.hash)}">${esc(x.w.hash.slice(0, 16))}…</a> · signed ${esc(when(x.w.t))} (device clock)` : ''}<br><span class="mono">${esc(when(x.time))} · block ${nf(x.block)}</span></span>${txA(x.tx)}</li>`
     : x.type === 'agreement' ? `<li><span class="grow"><b>Agreement</b> · set by <span class="mono">${esc(B.short(x.from))}</span>${x.a ? ` · ${x.a.signers.length} signer${x.a.signers.length > 1 ? 's' : ''} · file <a class="ul mono" href="/lookup#q=${esc(x.a.hash)}">${esc(x.a.hash.slice(0, 16))}…</a>` : ''}<br><span class="mono">${esc(when(x.time))} · block ${nf(x.block)}</span></span>${txA(x.tx)}</li>`
+    : x.type === 'agent' ? `<li><span class="grow"><b>${x.g?.kind === 'retire' ? 'Agent retired' : 'Agent profile'}</b> · <span class="mono">${esc(B.short(x.from))}</span>${x.g?.kind === 'profile' ? ` · “${esc(x.g.profile.name)}”` : ''} · <a class="ul" href="/lookup#q=${esc(x.from)}">check it</a><br><span class="mono">${esc(when(x.time))} · block ${nf(x.block)}</span></span>${txA(x.tx)}</li>`
     : x.type === 'receipt' ? `<li><span class="grow"><b>Receipt</b>${x.r ? ' · ' + esc(x.r.status) : ''} · <span class="mono">${esc(B.short(x.from))} → ${esc(B.short(x.to))}</span>${x.r ? ` · for message <a class="ul mono" href="/lookup#q=${esc(x.r.tx)}">${esc(x.r.tx.slice(0, 12))}…</a>` : ''}<br><span class="mono">${esc(when(x.time))} · block ${nf(x.block)}</span></span>${txA(x.tx)}</li>`
     : `<li><span class="grow"><b>Message</b> · <span class="mono">${esc(B.short(x.from))} → ${esc(B.short(x.to))}</span> · ${nf(x.size)} bytes, sealed<br><span class="mono">${esc(when(x.time))} · block ${nf(x.block)}</span>${(x.receipts || []).map((c) => `<br>${c.valid ? '✓' : '✗'} receipt: ${esc(c.status)} · ${c.valid ? 'signed by the recipient’s ' + esc(c.key) + ' key' : 'does not check out'} · ${esc(when(c.time))}`).join('')}</span>${txA(x.tx)}</li>`).join('');
   return `<div class="lk-res">${okLi(true, 'Quantaquill record', `sent by ${r.from} · block ${nf(r.block)}`)}<ul class="list">${rows}</ul></div>`;
@@ -1012,7 +1014,7 @@ async function lkRun(q) {
   try {
     if ((await bookCheck()) === false && !/^0x[0-9a-fA-F]{64}$/.test(q)) { out.innerHTML = okLi(null, 'QuillBook is not deployed yet', 'There are no QuillBook records to look up. Older records still check by transaction hash.'); return; }
     const r = await B.lookup(q);
-    if (r.type === 'address') r.vouch = await V.vouchesFor(r.addr).catch(() => null);
+    if (r.type === 'address') { r.vouch = await V.vouchesFor(r.addr).catch(() => null); r.agent = await QA.agentOf(r.addr).catch(() => null); }
     if (r.type === 'hash') { r.agree = await AG.agreements(r.hash).catch(() => null); r.cosign = r.agree ? r.agree.cosign : await CS.signers(r.hash).catch(() => null); r.witness = await W.witnesses(r.hash).catch(() => null); }
     if (r.type === 'tx') for (const x of r.records) {
       if (x.type === 'message') x.receipts = await MS.receiptsFor(x).catch(() => []);
@@ -1021,6 +1023,7 @@ async function lkRun(q) {
       if (x.type === 'agreement') x.a = AG.readAgreement(x.box);
       if (x.type === 'vouch') x.v = V.readVouch(x.box);
       if (x.type === 'witness') x.w = W.readWitness(x.box);
+      if (x.type === 'agent') x.g = QA.readAgent(x.box);
     }
     out.innerHTML = lkRender(r);
   } catch (e) { out.innerHTML = okLi(false, 'Could not look that up', e.message); }
@@ -1627,6 +1630,94 @@ $('#vc-out').addEventListener('click', async (e) => {
     st.classList.add('ok'); st.innerHTML = `<b>Withdrawn.</b> Your vouch for ${esc(B.short(p.to))} is marked withdrawn${p.signed ? ', signed by your key' : ', by the wallet'}. ${txA(h)}`;
     vcList(p.owner);
   } catch (err) { st.classList.add('bad'); st.textContent = err.message || 'Cancelled.'; b.disabled = false; }
+});
+// ---------------- Quantum Agent (0.27) ----------------
+const safeUrl = (u) => (/^https:\/\//i.test(u || '') ? u : '');
+function agentLine(a) {
+  const p = a.profile, u = safeUrl(p.url);
+  return okLi(a.retired ? null : true, `${a.retired ? 'Retired agent' : 'Registered agent'} · ${p.name}`, `${p.about ? p.about + ' · ' : ''}since ${when(a.since.time)}${a.retired ? ' · retired ' + when(a.retired.time) : ''} · profile signed by ${a.signedBy}`)
+    + `<p class="fine">${u ? `<a class="ul" href="${esc(u)}" target="_blank" rel="noopener nofollow">${esc(u)}</a> · ` : ''}${txA(a.updated.tx)}</p>`;
+}
+const agN = () => { const n = new TextEncoder().encode($('#qa-about').value.trim()).length; $('#qa-n').textContent = n ? `${n} / ${QA.LIMIT.about} bytes` : ''; };
+$('#qa-about').addEventListener('input', agN);
+async function agMine(addr) {
+  const st = $('#qa-st'); st.className = 'nv-out'; st.textContent = 'Reading the registry on Robinhood Chain…';
+  const a = await QA.agentOf(addr);
+  $('#qa-retire').classList.toggle('hide', !a || !!a.retired);
+  if (!a) { st.innerHTML = okLi(null, `${B.short(addr)} has no registered agent`, 'Fill in the form and press Register agent.'); return null; }
+  st.innerHTML = agentLine(a);
+  if (!$('#qa-name').value) { $('#qa-name').value = a.profile.name; $('#qa-url').value = a.profile.url; $('#qa-about').value = a.profile.about; agN(); }
+  if (!$('#qa-addr').value) $('#qa-addr').value = addr;
+  return a;
+}
+$('#qa-mine').addEventListener('click', async () => { try { await agMine(await B.account()); } catch (e) { $('#qa-st').className = 'nv-out bad'; $('#qa-st').textContent = e.message || 'Cancelled.'; } });
+$('#qa-reg').addEventListener('click', async () => {
+  if (!me) return nav('/keys');
+  const b = $('#qa-reg'), st = $('#qa-st'); b.disabled = true; st.className = 'nv-out';
+  try {
+    QA.normProfile({ name: $('#qa-name').value, url: $('#qa-url').value, about: $('#qa-about').value });
+    st.textContent = 'Checking your published key and simulating…';
+    const p = await QA.prepareAgent(me, { name: $('#qa-name').value, url: $('#qa-url').value, about: $('#qa-about').value });
+    const h = await sendStep(p, st, '');
+    st.classList.add('ok'); st.innerHTML = `<b>Registered.</b> ${esc(B.short(p.owner))} is the agent “${esc(p.profile.name)}”, signed with key ${esc(me.id)}. It shows when anyone looks the address up. ${txA(h)}`;
+    $('#qa-addr').value = p.owner; $('#qa-retire').classList.remove('hide');
+  } catch (e) { st.classList.add('bad'); st.textContent = e.message || 'Cancelled.'; }
+  finally { b.disabled = false; }
+});
+$('#qa-retire').addEventListener('click', async () => {
+  if (!me) return nav('/keys');
+  if (!confirm('Retire this agent? Its old receipts still check out, and you can register again later.')) return;
+  const b = $('#qa-retire'), st = $('#qa-st'); b.disabled = true; st.className = 'nv-out';
+  try {
+    st.textContent = 'Simulating…';
+    const p = await QA.prepareRetire(me);
+    const h = await sendStep(p, st, '');
+    st.classList.add('ok'); st.innerHTML = `<b>Retired.</b> The agent of ${esc(B.short(p.owner))} is marked retired. ${txA(h)}`; b.classList.add('hide');
+  } catch (e) { st.classList.add('bad'); st.textContent = e.message || 'Cancelled.'; }
+  finally { b.disabled = false; }
+});
+let agLast = null;
+$('#qa-sign').addEventListener('click', () => {
+  if (!me) return nav('/keys');
+  const st = $('#qa-sst'); st.className = 'nv-out';
+  try {
+    agLast = QA.signReceipt(me, { agent: $('#qa-addr').value.trim(), question: $('#qa-q').value, answer: $('#qa-a').value, sources: $('#qa-src').value, hash: $('#qa-hash').checked, keepText: !$('#qa-bare').checked });
+    const txt = JSON.stringify(agLast, null, 2);
+    st.classList.add('ok'); st.innerHTML = `<b>Signed.</b> Key ${esc(me.id)} · ${agLast.sig_hash ? 'ML-DSA-65 + SLH-DSA' : 'ML-DSA-65'} · ${nf(new TextEncoder().encode(txt).length)} bytes. It checks out only if ${esc(B.short(agLast.agent))} has this key published.`;
+    $('#qa-save').classList.remove('hide'); $('#qa-copy').classList.remove('hide');
+  } catch (e) { agLast = null; st.classList.add('bad'); st.textContent = e.message; $('#qa-save').classList.add('hide'); $('#qa-copy').classList.add('hide'); }
+});
+$('#qa-save').addEventListener('click', () => { if (agLast) saveBytes(new TextEncoder().encode(JSON.stringify(agLast, null, 2) + '\n'), `receipt-${new Date(agLast.t).toISOString().slice(0, 19).replace(/[:T]/g, '-')}${QA.EXT}`, 'application/json'); });
+$('#qa-copy').addEventListener('click', () => { if (agLast) copy(JSON.stringify(agLast, null, 2), 'Receipt copied'); });
+function receiptBlock(c) {
+  const p = c.profile, st = { current: 'the key this address has in force', earlier: 'an earlier key of this address, in force at that time', before: 'a key published after the time it claims', revoked: 'a key revoked before the time it claims' };
+  const rows = okLi(c.ok, c.ok ? 'Valid receipt' : 'Not valid', QA.why(c))
+    + okLi(p ? (p.retired ? null : true) : null, p ? `Agent “${p.profile.name}”${p.retired ? ' (retired)' : ''}` : 'Agent not registered', c.agent)
+    + okLi(c.dsaOk, 'ML-DSA-65 signature', c.keyId ? `key ${c.keyId} · ${st[c.status] || ''}` : 'matches no key this address published')
+    + (c.slhOk === null ? '' : okLi(c.slhOk, 'SLH-DSA signature (hash-based)', ''))
+    + okLi(c.questionOk, c.questionOk === null ? 'Question not included' : 'Question matches what was signed', c.questionOk === null ? 'only its SHA3-256 hash was signed' : '')
+    + okLi(c.answerOk, c.answerOk === null ? 'Answer not included' : 'Answer matches what was signed', c.answerOk === null ? 'only its SHA3-256 hash was signed' : '')
+    + okLi(null, 'Time', `${when(c.t)} · the agent’s own clock`);
+  const txt = (c.question != null ? `<h4>Question</h4><p class="ag-text">${esc(c.question)}</p>` : '') + (c.answer != null ? `<h4>Answer</h4><p class="ag-text">${esc(c.answer)}</p>` : '');
+  const src = c.sources.length ? `<h4>Sources</h4><ul class="list">${c.sources.map((s) => `<li><span class="grow mono">${safeUrl(s) ? `<a class="ul" href="${esc(s)}" target="_blank" rel="noopener nofollow">${esc(s)}</a>` : esc(s)}</span></li>`).join('')}</ul>` : '';
+  return `<div class="lk-res">${rows}${txt}${src}</div>`;
+}
+async function agCheck(text) {
+  const out = $('#qa-out'); text = String(text || '').trim();
+  if (!text) return toast('Paste a receipt or choose the file first.');
+  out.innerHTML = '<p class="mono note">Reading the agent’s key history from Robinhood Chain…</p>';
+  try { out.innerHTML = receiptBlock(await QA.checkReceipt(text)); }
+  catch (e) { out.innerHTML = okLi(false, 'Could not check this receipt', e.message); }
+}
+$('#qa-check').addEventListener('click', () => agCheck($('#qa-rc').value));
+dropZone($('#qa-drop'), $('#qa-file'));
+$('#qa-file').addEventListener('change', async (e) => { const f = e.target.files[0]; if (!f) return; $('#qa-fname').textContent = f.name; if (f.size > 200000) return toast('That file is too large to be a receipt.'); $('#qa-rc').value = await f.text(); agCheck($('#qa-rc').value); });
+$('#qa-list').addEventListener('click', async () => {
+  const out = $('#qa-all'); out.innerHTML = '<p class="mono note">Reading the registry on Robinhood Chain…</p>';
+  try {
+    const all = await QA.agents();
+    out.innerHTML = all.length ? `<ul class="list">${all.map((a) => `<li><span class="grow"><b>${esc(a.profile.name)}</b>${a.retired ? ' · retired' : ''} · <a class="ul mono" href="/lookup#q=${esc(a.owner)}">${esc(B.short(a.owner))}</a>${a.profile.about ? `<br>${esc(a.profile.about)}` : ''}<br><span class="mono">key ${esc(a.key ? a.key.id : 'none in force')} · updated ${esc(when(a.updated.time))}</span></span>${safeUrl(a.profile.url) ? `<a class="ul" href="${esc(a.profile.url)}" target="_blank" rel="noopener nofollow">link</a>` : ''}</li>`).join('')}</ul>` : okLi(null, 'No agents registered yet', 'Be the first: fill in Register your agent above.');
+  } catch (e) { out.innerHTML = okLi(false, 'Could not read the registry', e.message); }
 });
 // ---------------- quantum vault: sealed files ----------------
 function saveBytes(bytes, name, type) {

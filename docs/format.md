@@ -153,6 +153,36 @@ Rules (readers enforce them; the contract stores nothing). Times are block times
 - With no key in force (it was revoked), a new key counts at once: it is the only way back.
 - Readers from before 0.25 ignore these records, so for them every change still counts at once.
 
+## Quantum Agent record `QQI1` and receipt `quill-receipt/1` (0.27+)
+
+QuillBook `send(to, box)` from the address that published the agent's key, to the registry address
+`0xe7f04d3cbeb06c7c03a39e79e423c0000c972dbb` (the last 20 bytes of `keccak256("quantaquill.agent/v1")`).
+
+    profile   "QQI1" | 0x01 | length (u16, big-endian) | profile JSON (UTF-8) | ML-DSA-65 signature
+    retire    "QQI1" | 0x00 | ML-DSA-65 signature
+
+Profile JSON: `{"v":1,"name":"…","url":"https://…","about":"…"}`. Name up to 60 bytes, url up to 200 (https only, optional), about up to 280 (optional).
+
+Signed messages:
+
+    profile   quantaquill.agent/v1\nchain:4663\nowner:<address, lowercase>\n || SHA3-256(profile JSON)
+    retire    quantaquill.agent-retire/v1\nchain:4663\nowner:<address>\n
+
+Rules: a record counts only if its signature checks against a key the sender's address had in force at that block (current, or earlier and not yet revoked). The newest counted profile is the agent. A counted retire after it marks the agent retired; a later profile registers it again.
+
+A receipt is an off-chain JSON file (`.qqr.json`), signed on the agent's machine with no transaction:
+
+    { "v": "quill-receipt/1", "chain": 4663, "agent": "<address>", "t": <ms>, "time": "<ISO 8601>",
+      "key": "<key id>", "question_sha3": "<hex>", "answer_sha3": "<hex>", "sources": ["…"],
+      "question": "…", "answer": "…",        (optional: left out with --no-text)
+      "sig": "<ML-DSA-65, base64url>", "sig_hash": "<SLH-DSA-SHA2-128f, base64url>" (optional) }
+
+Both signatures cover:
+
+    quantaquill.agent-receipt/v1\nchain:4663\nagent:<address>\nt:<ms>\nquestion:<sha3 hex>\nanswer:<sha3 hex>\nsources:<SHA3-256 hex of the sources JSON array>\n
+
+Question up to 8000 bytes, answer up to 16000, up to 20 sources of up to 300 bytes each. A receipt checks out when the ML-DSA signature verifies under a key in the agent address's history that was published before `t` and not revoked before `t`, the question and answer text (when present) match their hashes, and `sig_hash`, when present, verifies under that key's SLH-DSA public key. `t` is the signer's clock: it is checked against the key history but nothing anchors it on chain.
+
 ## Size
 
 ```

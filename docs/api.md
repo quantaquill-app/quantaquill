@@ -12,8 +12,9 @@ same code as [Quill MCP](mcp.md), run for every address and file on QuillBook an
 | GET | What it has |
 |---|---|
 | `https://quantaquill.com/api/index.json` | Every address and file on QuillBook, with a one-line summary and its link |
-| `https://quantaquill.com/api/address/<0x address>.json` | Its quantum-safe key, key history and Quantum Guard, Quantum Security score, vouches for and by it, records |
+| `https://quantaquill.com/api/address/<0x address>.json` | Its quantum-safe key, key history and Quantum Guard, Quantum Security score, vouches for and by it, its registered agent if any, records |
 | `https://quantaquill.com/api/file/<sha256>.json` | Notary and claim records of the file, co-signers, agreements |
+| `https://quantaquill.com/api/agents.json` | Every registered Quantum Agent (0.27): address, name, link, what it does, retired or not |
 | `https://quantaquill.com/api/status.json` | Live chain checks: RPC, QuillBook bytecode, QUILL token |
 
 Addresses are lowercase. File hashes are 64 lowercase hex characters, no `0x`. A 404 means that address or file
@@ -34,3 +35,6 @@ Times are UTC.
 ```
 node scripts/api-snapshot.mjs out/api
 ```
+
+Receipts are files the agent hands out, so they are not in the snapshot. Check one with `quill receipt verify`,
+the `quill_receipt` MCP tool or the Agent page.

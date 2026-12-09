@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.27.0 — 2026-12-09
+
+**Quantum Agent.** Give an AI agent a quantum-safe identity, and sign every answer it gives.
+
+- **Agent page** (`/agent`, on the Quantum branch of the tool tree): the address that published your Quantaquill key registers an AI agent with one 0 ETH QuillBook record (`QQI1`): a name, an optional link and what it does, signed with your ML-DSA-65 key. Update it the same way, or retire it with one more record.
+- **Signed answer receipts**: the agent signs each answer on its own machine, with no transaction, into a `.qqr.json` receipt: the agent, the time, the SHA3-256 of the question, the answer and the sources, signed with ML-DSA-65, and SLH-DSA too if you choose. The text can be left out so only the hashes are shared.
+- **Check a receipt** on the Agent page (paste or drop it), with `quill receipt verify`, or through Quill MCP. It checks out only if the key is one the agent's address published, in force at the receipt's time, and not one byte of the question, answer or sources has changed. A receipt shows who signed an answer, not that the answer is true.
+- **Lookup** shows an address's registered agent, and its agent records.
+- **CLI 0.27.0**: `quill agent <0x…>`, `quill agent list`, `quill receipt sign`, `quill receipt verify`.
+- **Quill MCP**: two more read-only tools, `quill_agent` and `quill_receipt` (twelve in total). It still cannot sign anything.
+- **Quill API**: `agents.json`, and each address file shows its registered agent.
+- Docs: docs/agent.md, and the `QQI1` record and receipt format in docs/format.md.
+- Tests: profiles and their limits, register, update, list and retire, forged and copied profiles, receipts with and without text and SLH-DSA, edited answers, the wrong agent, a key published later or revoked earlier, and the MCP tools.
+
 ## 0.26.0 — 2026-12-09
 
 **Quill MCP.** AI assistants can now read Quantaquill, and only read.

@@ -31,7 +31,7 @@ test('initialize, ping, tools/list: every tool is read-only', async () => {
   assert.equal(await s.handle({ jsonrpc: '2.0', method: 'notifications/initialized' }), null, 'notifications get no answer');
   assert.deepEqual((await s.handle({ jsonrpc: '2.0', id: 3, method: 'ping' })).result, {});
   const { tools } = (await s.handle({ jsonrpc: '2.0', id: 4, method: 'tools/list' })).result;
-  assert.equal(tools.length, 10);
+  assert.equal(tools.length, 12);
   for (const t of tools) {
     assert.match(t.name, /^quill_[a-z]+$/); assert.equal(t.inputSchema.type, 'object');
     assert.equal(t.annotations.readOnlyHint, true); assert.equal(t.annotations.destructiveHint, false);
@@ -91,6 +91,6 @@ test('quill mcp over stdio: JSON lines only on stdout, no key file opened', asyn
   assert.equal(lines.length, 3);
   assert.equal(lines.find((m) => m.id === 1).result.serverInfo.name, 'quantaquill');
   assert.equal(lines.find((m) => m.error).error.code, -32700);
-  assert.equal(lines.find((m) => m.id === 2).result.tools.length, 10);
+  assert.equal(lines.find((m) => m.id === 2).result.tools.length, 12);
   assert.match(err, /read-only/); assert.ok(!/No key at/.test(err), 'the key file was never looked for');
 });
