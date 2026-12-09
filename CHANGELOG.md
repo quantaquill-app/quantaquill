@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.28.2 — 2026-12-09
+
+- **The tool chart now fits on one screen.** The cards are smaller and closer together, so all 20 tools show at once.
+- The "find a tool" box above the chart is gone.
+
 ## 0.28.1 — 2026-12-09
 
 - **Every time on the site is now in UTC**, with "UTC" next to it, the same for everyone: key histories, Lookup, agent keys, receipts, claims, Quantum Guard, the Status page and sealed files. Before, most times followed the visitor's own clock, with no time zone shown.

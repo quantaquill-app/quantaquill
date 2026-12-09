@@ -27,20 +27,19 @@ export function initMap({ onOpen, onClose } = {}) {
     const put = (id, x, y, kind, label, lvl, lx = null, ox = x) => (N[id] = { bx: x, by: y, x, y, ox, lx, kind, label, lvl, ph: rnd() * 6.283, flash: 0, h: label ? label.offsetHeight : 0 });
     seed = 11;
     if (!mob) {
-      // 0.28.1: a chart that reads left to right: Quantaquill, then the four branches, then every tool
-      const rw = rootA.offsetWidth || 200, gw = groups[0]?.btn.offsetWidth || 224, lw = groups[0]?.leaves[0]?.a.offsetWidth || 340;
-      const m = W > 1200 ? 90 : 36, gap = Math.min(260, Math.max(60, (W - m * 2 - rw - gw - lw) / 2)), x0 = Math.max(28, (W - rw - gw - lw - gap * 2) / 2);
-      const xg = x0 + rw + gap, xl = xg + gw + gap, step = 52, band = 30;
-      let y = 46; const tops = groups.map((g) => { const t = y; y += g.leaves.length * step + band; return t; }); H = y - band + 46;
+      // 0.28.2: a chart that reads left to right, Quantaquill, then the four branches, then every tool, packed
+      // tight enough to fit on one screen
+      const rw = rootA.offsetWidth || 200, gw = groups[0]?.btn.offsetWidth || 200, lw = groups[0]?.leaves[0]?.a.offsetWidth || 340;
+      const m = W > 1200 ? 90 : 36, gap = Math.min(240, Math.max(60, (W - m * 2 - rw - gw - lw) / 2)), x0 = Math.max(28, (W - rw - gw - lw - gap * 2) / 2);
+      const xg = x0 + rw + gap, xl = xg + gw + gap, step = 33, band = 14;
+      let y = 30; const tops = groups.map((g) => { const t = y; y += g.leaves.length * step + band; return t; }); H = y - band + 30;
       put('root', x0 + rw, H / 2, 'root', rootA, 0, x0);
       groups.forEach((g, i) => {
         const id = gid(g), n = g.leaves.length, top = tops[i];
         g.el.classList.add('open'); g.btn.setAttribute('aria-expanded', 'true');
-        put(id, xg, top + n * step / 2 - step / 2 + 0, 'group', g.btn, 1, xg, xg + gw); E.push(['root', id]);
-        g.leaves.forEach((l, k) => { put(l.id, xl, top + k * step, 'leaf', l.a, 2, xl); E.push([id, l.id]); });
+        put(id, xg, top + n * step / 2, 'group', g.btn, 1, xg, xg + gw); E.push(['root', id]);
+        g.leaves.forEach((l, k) => { put(l.id, xl, top + k * step + step / 2, 'leaf', l.a, 2, xl); E.push([id, l.id]); });
       });
-      for (const n of Object.values(N)) { n.by += step / 2 - 4; n.y = n.by; }
-      N.root.by = N.root.y = H / 2;
     } else {
       const x0 = 30; let y = 40;
       put('root', x0, y, 'root', rootA, 0); let prev = 'root'; y += 76;

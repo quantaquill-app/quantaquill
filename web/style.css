@@ -784,3 +784,20 @@ body.map-open{overflow:hidden}
   .m-root a .m-rc{display:block;margin-top:6px;font:12px SplineMono,monospace;letter-spacing:.06em;color:#8f877b}
   .m-root a::after{content:'';position:absolute;right:14px;top:14px;width:7px;height:7px;border-radius:50%;background:#ef6a4f;box-shadow:0 0 10px #ef6a4f}
 }
+
+/* 0.28.2 the chart fits one screen: no search box, and smaller, tighter cards on wide screens */
+.map-top{display:none!important}
+@media (min-width:761px){
+  .m-g li a{padding:5px 30px 5px 12px;border-radius:9px}
+  .m-g li a b{font-size:14px}
+  .m-g li a small{font-size:10.5px}
+  .m-g li a .tagn{font-size:9.5px}
+  .m-gh{padding:8px 14px;border-radius:10px}
+  .m-gh b{font-size:18px}
+  .m-gh small{font-size:10px}
+  .m-root a{padding:18px 24px 16px;min-width:220px}
+  .m-root a b{font-size:38px}
+  .m-root a small{font-size:12px;margin-top:10px}
+}
+@media (min-width:1181px){.m-g li a{width:330px}.m-gh{width:170px}}
+@media (min-width:761px) and (max-width:1180px){.m-g li a{width:290px}.m-gh{width:140px}}
