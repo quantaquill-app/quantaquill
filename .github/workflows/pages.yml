@@ -1,10 +1,14 @@
 # Builds the site from source on GitHub's servers and publishes it to GitHub Pages.
 # The build is reproducible: the hashes in build.json match a local `npm run build`.
+# Every hour it also refreshes the Quill API snapshot (dist/api/, read-only JSON of QuillBook). The snapshot is
+# written after the build, so it is not part of build.json.
 name: Pages
 on:
   push:
     branches: [main]
   workflow_dispatch:
+  schedule:
+    - cron: '17 * * * *'
 permissions:
   contents: read
   pages: write
@@ -24,6 +28,9 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: cat dist/build.json
+      - name: Quill API snapshot (read-only)
+        run: node scripts/api-snapshot.mjs dist/api
+        continue-on-error: true
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
