@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.30.0 — 2026-12-09
+
+Quantum Vault upgrade: **Vault Guardians**.
+
+- **A sealed file that opens only when enough people you trust agree.** On the Vault page, turn on Vault Guardians, pick 2 to 10 guardians (by 0x address or contact) and how many are needed, for example 2 of 3. The file key is split with Shamir's secret sharing; each guardian's share is sealed to their key. Fewer shares than needed reveal nothing about the file key, whatever computer is used. Leave "Me" ticked to keep opening it yourself, or untick it so even you need the guardians. For inheritance and emergency backups.
+- **Release a share.** A guardian opens the sealed file and is told they are guardian 2 of 3 (for example). They release their share to the person who should open it, by 0x address (key read from QuillBook) or to themselves. The share is sealed to that person and signed by the guardian, saved as a small `.qqg` file to send them. A share released to someone else, or for another file, is refused.
+- **Open with shares.** The person opening loads the `.qqg` files; the file opens as soon as there are enough, and then works like any other: list, View, Save.
+- CLI: `quill seal … --guardian <0x…|card> --guardian … --need 2`, `quill share <file.qqf> --to <0x…|card>` and `quill open <file.qqf> --share a.qqg --share b.qqg`.
+- Nothing is sent anywhere by the app and no transaction is needed. The guardian files only work with Quantaquill 0.30 or later.
+
 ## 0.29.0 — 2026-12-09
 
 Quantum Vault upgrade.

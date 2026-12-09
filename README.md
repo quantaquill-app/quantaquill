@@ -19,7 +19,7 @@ A notebook, sealed rooms and time capsules with an AI that runs on your own devi
 | Sealed tips | Send QUILL with a sealed note. The transfer is simulated, then signed in your wallet; the note and the transaction proof are sealed to your contact, and opening it checks the transfer on chain. | `src/tips.js`, `src/app.js` |
 | ZK holder pass | Prove you hold 1,000,000 QUILL without revealing your wallet (Groth16, Poseidon Merkle tree of registered holders rebuilt from chain data). | `src/pass.js`, `circuits/quillpass.circom`, `zk/` |
 | Post-quantum tools | Check whether a wallet's public key is revealed on chain; link a wallet to your ML-DSA-65 key with an on-chain claim (`QQC1` record). | `src/quantum.js` |
-| Quantum Vault | Seal any file, or many files at once (up to 200 MB in total), to your key, your contacts' keys or any 0x address that published its key in QuillBook. Photos, PDFs and text can be viewed in the page after opening (0.29). Signed with ML-DSA-65 and, by default, the hash-based SLH-DSA (FIPS 205). Saved as a `.qqf` file you keep anywhere; opening it checks the ML-DSA-65 signature first. Nothing is uploaded. | `src/files.js`, `src/app.js` |
+| Quantum Vault | Seal any file, or many files at once (up to 200 MB in total), to your key, your contacts' keys or any 0x address that published its key in QuillBook. Photos, PDFs and text can be viewed in the page after opening (0.29). Vault Guardians (0.30): a file can also open only with k of n guardian shares. Signed with ML-DSA-65 and, by default, the hash-based SLH-DSA (FIPS 205). Saved as a `.qqf` file you keep anywhere; opening it checks the ML-DSA-65 signature first. Nothing is uploaded. | `src/files.js`, `src/app.js` |
 | Quantum Safe Check | Paste up to 10 addresses (0x or Bitcoin) and see if each wallet's public key is already on chain: Ethereum, Base, Arbitrum, Optimism, Robinhood Chain and Bitcoin. Read-only, with the reason per chain and what to do. Since 0.10, **Quantum Value at Risk**: the native ETH and BTC behind exposed vs hidden keys, and what to move first. Since 0.11, **Move to a fresh address**: the fresh address is checked on all five chains, the ETH transfer is simulated, and you sign in your own wallet (Bitcoin: a guide and a check of the new address). | `src/safecheck.js`, `src/move.js`, `src/app.js` |
 | Quantum Signer | Sign any file without encrypting it, with ML-DSA-65 and SLH-DSA. You get a `.qqs` file (about 25 KB) to send with the original. Anyone can check it on the Sign page with no key: both signatures, the file hash and the signer's fingerprint. | `src/sign.js`, `src/app.js` |
 | Notary | Hash a file in the browser and record only its SHA-256 on Robinhood Chain (since 0.12 a 0 ETH QuillBook `Note` record of kind `QQN1`; before, a transaction to yourself). Check any file later with the file and the transaction hash. | `src/notary.js`, `src/app.js` |
@@ -94,6 +94,14 @@ Sealed files (`.qqf`, Quantum Vault):
 Many files (0.29+): the files are packed into one plain ZIP (stored, no compression, UTF-8 names, folders kept,
 no ".." paths) and that ZIP is sealed as above, named `<folder or "N files">.zip`, with `"files": N` in the header.
 Older versions open it as an ordinary `.zip`.
+
+Vault Guardians (0.30+): the header adds `"g": { k, n, ids, id }` (ids are SHA3 fingerprints of each guardian's
+ML-KEM key; id is 16 random bytes). The file key is split with Shamir's secret sharing over GF(256) into n shares,
+any k of which rebuild it. After the direct slots come n guardian slots: X-Wing ciphertext (1120 B) + nonce (12 B)
++ AES-256-GCM of the 33-byte share (x, then 32 bytes), with the header and the guardian's position as associated
+data. A guardian releases a share as an ordinary signed envelope sealed to one person (`.qqg`, payload
+`{ k: "qqg1", file, share }`, where `file` is the first 16 hex of SHA3-256(header)). Fewer than k shares say
+nothing about the file key.
 
 Signatures (`.qqs`, Quantum Signer, 0.8+):
 

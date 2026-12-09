@@ -1830,15 +1830,40 @@ $('#vt-file').addEventListener('change', async (e) => {
       + '<p class="fine">That key is gone now. To keep files, create your own key and seal them to it below.</p>';
   } catch (err) { out.innerHTML = okLi(false, err.message); }
 });
-let vsFiles = [], vsAddrs = [];
+let vsFiles = [], vsAddrs = [], vgAddrs = [];
+// 0.30 Vault Guardians: who they are and how many are needed
+function renderGuardians() {
+  const box = $('#vg-list'), keep = new Set($$('#vg-list input:checked').map((i) => i.value)), need = +$('#vg-need').value || 2;
+  box.innerHTML = data.contacts.map((c) => `<label><input type="checkbox" value="${esc(c.id)}"${keep.has(c.id) ? ' checked' : ''}> ${esc(c.name)} <span class="mono">${esc(c.id.slice(0, 9))}</span></label>`).join('')
+    + vgAddrs.map((k) => `<label><input type="checkbox" value="a:${esc(k.addr)}"${keep.has('a:' + k.addr) || !keep.size ? ' checked' : ''}> ${esc(B.short(k.addr))} <span class="mono">key ${esc(k.id.slice(0, 9))}</span></label>`).join('')
+    || '<span class="fine">Add each guardian by their 0x address below (they need a published key), or add their key card on the <a class="ul" href="/keys">Keys</a> page.</span>';
+  vgNeed(need);
+}
+function vgNeed(want) {
+  const n = $$('#vg-list input:checked').length, sel = $('#vg-need'), cur = want || +sel.value || 2;
+  sel.innerHTML = n < 2 ? '<option value="2">Pick at least 2 guardians first</option>' : Array.from({ length: n - 1 }, (_, i) => i + 2).map((k) => `<option value="${k}"${k === Math.min(cur, n) ? ' selected' : ''}>${k} of ${n}</option>`).join('');
+}
+$('#vg-on').addEventListener('change', (e) => { $('#vg-box').classList.toggle('hide', !e.target.checked); renderGuardians(); });
+$('#vg-list').addEventListener('change', () => vgNeed());
+async function vgFind() {
+  const v = $('#vg-addr').value.trim(), st = $('#vg-ast'), btn = $('#vg-find');
+  if (!v) return; if (vgAddrs.some((k) => k.addr === v.toLowerCase())) { st.textContent = 'Already added.'; return; }
+  btn.disabled = true; st.textContent = 'Reading QuillBook…';
+  try { const k = await B.sealKeyOf(v); vgAddrs.push(k); $('#vg-addr').value = ''; renderGuardians(); $(`#vg-list input[value="a:${k.addr}"]`).checked = true; vgNeed(); st.textContent = `✓ guardian ${B.short(k.addr)} · key ${k.id}`; }
+  catch (err) { st.textContent = err.message; }
+  btn.disabled = false;
+}
+$('#vg-find').addEventListener('click', vgFind);
+$('#vg-addr').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); vgFind(); } });
 function renderVault() {
   const to = $('#vs-to'), keep = new Set($$('#vs-to input:checked').map((i) => i.value));
   const ck = (v, def) => (keep.size ? keep.has(v) : def) ? ' checked' : '';
   to.innerHTML = `<label><input type="checkbox" value="me"${ck('me', true)}> Me <span class="mono">${esc(me.id.slice(0, 9))}</span></label>` + data.contacts.map((c) => `<label><input type="checkbox" value="${esc(c.id)}"${ck(c.id, false)}> ${esc(c.name)} <span class="mono">${esc(c.id.slice(0, 9))}</span></label>`).join('')
     + vsAddrs.map((k) => `<label><input type="checkbox" value="a:${esc(k.addr)}" checked> ${esc(B.short(k.addr))} <span class="mono">key ${esc(k.id.slice(0, 9))} · QuillBook</span></label>`).join('')
     + (data.contacts.length || vsAddrs.length ? '' : '<span class="fine">To share a file, add a 0x address below, or a key card on the <a class="ul" href="/keys">Keys</a> page.</span>');
+  renderGuardians();
   const l = $('#vs-list'), rows = data.vault || [];
-  l.innerHTML = rows.length ? rows.slice().reverse().map((x) => `<li><span class="grow">${esc(x.name)}<br><span class="mono">${x.files ? x.files + ' files · ' : ''}${kb(x.size)} · for ${esc(x.to)} · ${esc(when(x.t))} · sealed SHA-256 ${esc(x.hash.slice(0, 12))}…</span></span></li>`).join('') : '<li class="mono">Nothing sealed yet.</li>';
+  l.innerHTML = rows.length ? rows.slice().reverse().map((x) => `<li><span class="grow">${esc(x.name)}<br><span class="mono">${x.guard ? 'guardians ' + esc(x.guard) + ' · ' : ''}${x.files ? x.files + ' files · ' : ''}${kb(x.size)} · for ${esc(x.to)} · ${esc(when(x.t))} · sealed SHA-256 ${esc(x.hash.slice(0, 12))}…</span></span></li>`).join('') : '<li class="mono">Nothing sealed yet.</li>';
 }
 // a folder name, from the first path part of a folder pick
 const vsFolder = () => { const r = vsFiles[0]?.webkitRelativePath || ''; return r.includes('/') ? r.split('/')[0] : ''; };
@@ -1867,20 +1892,24 @@ $('#vs-find').addEventListener('click', vsFind);
 $('#vs-addr').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); vsFind(); } });
 $('#vs-go').addEventListener('click', async () => {
   if (!me || !vsFiles.length) return; const b = $('#vs-go'), st = $('#vs-st');
-  const ids = $$('#vs-to input:checked').map((i) => i.value);
-  if (!ids.length) return toast('Pick at least one key: yours, a contact’s or an address.');
+  const ids = $$('#vs-to input:checked').map((i) => i.value), gOn = $('#vg-on').checked;
+  const gids = gOn ? $$('#vg-list input:checked').map((i) => i.value) : [];
+  const gkeys = [...data.contacts.filter((c) => gids.includes(c.id)).map(recipient), ...vgAddrs.filter((k) => gids.includes('a:' + k.addr))];
+  if (gOn && gkeys.length < 2) return toast('Pick at least 2 guardians.');
+  if (!ids.length && !gOn) return toast('Pick at least one key: yours, a contact’s or an address.');
+  const guardians = gOn ? { need: +$('#vg-need').value, keys: gkeys } : null;
   const people = data.contacts.filter((c) => ids.includes(c.id)), addrs = vsAddrs.filter((k) => ids.includes('a:' + k.addr));
   const rec = [...(ids.includes('me') ? [me] : []), ...people.map(recipient), ...addrs];
   b.disabled = true; st.textContent = 'Sealing on this device…'; await tick();
   try {
     const files = []; for (const f of vsFiles) files.push({ name: f.webkitRelativePath || f.name, type: f.type, bytes: await readFile(f) });
-    const sealed = F.sealFiles(me, rec, files, { name: vsFolder() || `${files.length} files`, hash: $('#vs-hash').checked });
+    const sealed = F.sealFiles(me, rec, files, { name: vsFolder() || `${files.length} files`, hash: $('#vs-hash').checked, guardians });
     const base = files.length === 1 ? F.safeName(files[0].name) : F.safeName(vsFolder() || `${files.length} files`).replace(/\.zip$/i, '') + '.zip';
     const name = base + F.EXT, size = files.reduce((n, f) => n + f.bytes.length, 0);
     saveBytes(sealed, name, 'application/octet-stream');
-    (data.vault ||= []).push({ name: base, size, files: files.length > 1 ? files.length : undefined, to: [...(ids.includes('me') ? ['me'] : []), ...people.map((c) => c.name), ...addrs.map((k) => B.short(k.addr))].join(', '), t: Date.now(), hash: F.fileHash(sealed) });
+    (data.vault ||= []).push({ name: base, size, files: files.length > 1 ? files.length : undefined, guard: guardians ? `${guardians.need} of ${guardians.keys.length}` : undefined, to: [...(ids.includes('me') ? ['me'] : []), ...people.map((c) => c.name), ...addrs.map((k) => B.short(k.addr))].join(', ') || 'guardians only', t: Date.now(), hash: F.fileHash(sealed) });
     await save(); renderVault();
-    st.textContent = `Saved ${name} (${kb(sealed.length)}${files.length > 1 ? `, ${files.length} files inside` : ''}). Keep it anywhere. Only the keys you picked can open it.`;
+    st.textContent = `Saved ${name} (${kb(sealed.length)}${files.length > 1 ? `, ${files.length} files inside` : ''}). Keep it anywhere. ${guardians ? `It opens ${rec.length ? 'with your key, or ' : ''}with ${guardians.need} of ${guardians.keys.length} guardian shares.` : 'Only the keys you picked can open it.'}`;
   } catch (err) { st.textContent = err.message; }
   b.disabled = false;
 });
@@ -1909,9 +1938,27 @@ $('#vo-files').addEventListener('click', (e) => {
   if (v) { const p = voParts[+v.dataset.pv]; voPreview(p.name, p.bytes); $('#vo-pv').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
   if (s) { const p = voParts[+s.dataset.sv]; saveBytes(p.bytes, F.safeName(p.name), F.previewKind(p.name)?.type || 'application/octet-stream'); }
 });
+// try every key you have (current, then older ones); a guardian file says who you are to it
+function openWithKeys(bytes, opts) {
+  let gErr = null, err = null;
+  for (const k of MS.myKeys(me)) {
+    try { return F.openFile(k, bytes, opts); }
+    catch (e) { if (e.code === 'guardians') { if (!gErr || e.guardian >= 0) gErr = e; continue; } if (/not sealed to your key/.test(e.message)) { err = e; continue; } throw e; }
+  }
+  throw gErr || err;
+}
+let voBytes = null, voHead = '', vgShares = [], vgInfo = null;
+function voShow(o) {
+  voOpened = o; voParts = o.meta.files > 1 ? F.unbundle(o.data) : null;
+  $('#vo-out').innerHTML = voHead + okLi(true, voParts ? `Opened: ${voParts.length} files` : `Opened: ${o.meta.name}`, `${kb(o.meta.size)} · sealed ${when(o.meta.t)}${o.guard ? ` · Vault Guardians ${o.guard.k} of ${o.guard.n}` : ''}`);
+  $('#vo-save').textContent = voParts ? 'Save all (.zip)' : 'Save the original'; $('#vo-save').classList.remove('hide');
+  $('#vg-open').classList.add('hide');
+  voList(); if (!voParts) voPreview(o.meta.name, o.data);
+}
 $('#vo-file').addEventListener('change', async (e) => {
   const f = e.target.files[0]; if (!f) return; const out = $('#vo-out');
   $('#vo-name').textContent = `${f.name} · ${kb(f.size)}`; $('#vo-save').classList.add('hide'); voOpened = null; voParts = null; voList(); voPreview('', new Uint8Array(0));
+  $('#vg-open').classList.add('hide'); vgShares = []; vgInfo = null; voBytes = null; $('#vg-sout').innerHTML = ''; $('#vg-rst').textContent = ''; $('#vg-sname').textContent = 'Choose .qqg files';
   out.innerHTML = okLi(null, 'Checking the signature…'); await tick();
   try {
     const bytes = await readFile(f);
@@ -1924,13 +1971,51 @@ $('#vo-file').addEventListener('change', async (e) => {
     const mineH = me && info.hashPk && C.hashId(info.hashPk) === C.hashId(me.hashPk);
     const hashLine = info.hashPk ? okLi(true, 'Hash signature checks out', `SLH-DSA (FIPS 205) · ${C.hashId(info.hashPk)}${mineH ? ' · your hash key' : cHash ? (C.hashId(cHash) === C.hashId(info.hashPk) ? ' · matches ' + c.name + '’s card' : ' · NOT the hash key on ' + c.name + '’s card') : ''}`) : okLi(null, 'No hash signature', 'sealed before 0.7 or without the SLH-DSA option');
     const what = info.meta.files > 1 ? `${info.meta.files} files · ${kb(info.meta.size)}` : `${info.meta.name} · ${kb(info.meta.size)}`;
-    if (!me) { out.innerHTML = okLi(true, `Signed by ${by}`, what) + hashLine + okLi(null, 'Unlock your key to open it', ''); return; }
-    const o = withKeys((k) => F.openFile(k, bytes)); voOpened = o;
-    voParts = o.meta.files > 1 ? F.unbundle(o.data) : null;
-    out.innerHTML = okLi(true, `Signed by ${by}`, 'ML-DSA-65 signature checks out') + hashLine + okLi(true, voParts ? `Opened: ${voParts.length} files` : `Opened: ${o.meta.name}`, `${kb(o.meta.size)} · sealed ${when(o.meta.t)}`);
-    $('#vo-save').textContent = voParts ? 'Save all (.zip)' : 'Save the original'; $('#vo-save').classList.remove('hide');
-    voList(); if (!voParts) voPreview(o.meta.name, o.data);
+    voHead = okLi(true, `Signed by ${by}`, 'ML-DSA-65 signature checks out') + hashLine;
+    if (!me) { out.innerHTML = okLi(true, `Signed by ${by}`, what) + hashLine + okLi(null, info.guard ? `Vault Guardians: opens with ${info.guard.k} of ${info.guard.n} shares` : 'Unlock your key to open it', info.guard ? 'unlock your key to release a share or load shares' : ''); return; }
+    try { voShow(openWithKeys(bytes)); }
+    catch (err) {
+      if (err.code !== 'guardians') throw err;
+      voBytes = bytes; vgInfo = err.info;
+      out.innerHTML = voHead + okLi(null, `Vault Guardians · needs ${vgInfo.guard.k} of ${vgInfo.guard.n} shares`, `${what} · file ${vgInfo.fileId}${err.guardian >= 0 ? ` · you are guardian ${err.guardian + 1}` : ''}`);
+      $('#vg-rel').classList.toggle('hide', err.guardian < 0); $('#vg-open').classList.remove('hide');
+    }
   } catch (err) { out.innerHTML = okLi(false, err.message); }
+});
+// a guardian releases their share to one person
+async function vgRelease(toSelf) {
+  if (!voBytes) return; const st = $('#vg-rst'), v = $('#vg-to').value.trim();
+  if (!toSelf && !v) { st.textContent = 'Enter the 0x address of the person who should open it.'; return; }
+  if (!toSelf && !confirm(`Release your guardian share to ${v}? Only do this if you agree they should open this file.`)) return;
+  st.textContent = toSelf ? 'Releasing to you…' : 'Reading their key from QuillBook…';
+  try {
+    const to = toSelf ? me : await B.sealKeyOf(v);
+    let r = null, err = null; for (const k of MS.myKeys(me)) { try { r = F.releaseShare(k, voBytes, to); break; } catch (e) { err = e; if (!/not a guardian/.test(e.message)) throw e; } }
+    if (!r) throw err;
+    const name = `${F.safeName(vgInfo.meta.name)}.share-${r.index + 1}${F.GEXT}`;
+    saveBytes(new TextEncoder().encode(r.text), name, 'text/plain');
+    st.textContent = `Saved ${name}: guardian ${r.index + 1}’s share, sealed to ${toSelf ? 'you' : B.short(to.addr) + ' · key ' + to.id}. ${toSelf ? 'Load it below with the other shares.' : 'Send them this file.'}`;
+  } catch (e) { st.textContent = e.message; }
+}
+$('#vg-release').addEventListener('click', () => vgRelease(false));
+$('#vg-self').addEventListener('click', () => vgRelease(true));
+dropZone($('#vg-sdrop'), $('#vg-shares'));
+$('#vg-shares').addEventListener('change', async (e) => {
+  if (!voBytes || !vgInfo) return; const out = $('#vg-sout'), lines = [];
+  for (const f of e.target.files) {
+    try {
+      const txt = await f.text(), r = withKeys((k) => F.readRelease(k, txt, vgInfo));
+      if (vgShares.some((s) => s[0] === r.x)) lines.push(okLi(null, `Guardian ${r.x}: already loaded`, f.name));
+      else { vgShares.push(r.share); const who = r.signer === C.signerId(me.sigPk) ? 'you' : (data.contacts.find((c) => c.sid === r.signer)?.name || 'key ' + r.signer); lines.push(okLi(true, `Guardian ${r.x}’s share`, `released by ${who} · ${f.name}`)); }
+    } catch (err) { lines.push(okLi(false, err.message, f.name)); }
+  }
+  $('#vg-sname').textContent = `${vgShares.length} of ${vgInfo.guard.k} shares loaded`;
+  out.innerHTML += lines.join('');
+  if (vgShares.length >= vgInfo.guard.k) {
+    try { voShow(openWithKeys(voBytes, { shares: vgShares })); toast(`Opened with ${vgInfo.guard.k} guardian shares.`); }
+    catch (err) { out.innerHTML += okLi(false, err.message); }
+  }
+  e.target.value = '';
 });
 $('#vo-save').addEventListener('click', () => { if (voOpened) saveBytes(voOpened.data, F.safeName(voOpened.meta.name), voOpened.meta.type); });
 

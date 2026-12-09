@@ -17,12 +17,13 @@ import { gcm } from '@noble/ciphers/aes.js';
 import { sha3_256 } from '@noble/hashes/sha3.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { hkdf } from '@noble/hashes/hkdf.js';
+import * as C from './crypto.js';
 
 export const MAGIC = new Uint8Array([0x51, 0x51, 0x46, 0x31]); // "QQF1"
 export const EXT = '.qqf';
 export const CHUNK = 1 << 20;
 export const MAX = 200 * 1024 * 1024;
-const SLOT = 1120 + 12 + 48, SIG = 3309, SIG2 = 17088, TAG = 16, NONCE = 12;
+const SLOT = 1120 + 12 + 48, GSLOT = 1120 + 12 + 33 + 16, SIG = 3309, SIG2 = 17088, TAG = 16, NONCE = 12;
 const te = new TextEncoder(), td = new TextDecoder();
 const rand = (n) => crypto.getRandomValues(new Uint8Array(n));
 const kdf = (ikm, info) => hkdf(sha3_256, ikm, te.encode('qsafe/v1'), te.encode(info), 32);
@@ -41,20 +42,27 @@ export const safeName = (n) => (String(n || 'file').split(/[\\/]/).pop().replace
 
 // me: an identity from crypto.js. recipients: objects with kemPk. bytes: the file.
 // hash: also sign with SLH-DSA (needs me.hashPk / me.hashSk).
-export function sealFile(me, recipients, bytes, { name, type, hash = false, files = 0 } = {}) {
-  if (!recipients.length) throw new Error('Pick at least one key to seal the file to.');
+export function sealFile(me, recipients, bytes, { name, type, hash = false, files = 0, guardians = null } = {}) {
+  if (guardians) checkGuardians(guardians);
+  if (!recipients.length && !guardians) throw new Error('Pick at least one key to seal the file to.');
   if (bytes.length > MAX) throw new Error('Files up to 200 MB for now. This one is larger.');
   const n = count(bytes.length);
   if (hash && !me.hashSk) throw new Error('This key has no SLH-DSA key.');
   const head = { v: hash ? 2 : 1, name: safeName(name), type: String(type || '').slice(0, 100), size: bytes.length, chunk: CHUNK, n: recipients.length, from: b64u(me.sigPk), t: Date.now() };
   if (hash) head.slh = b64u(me.hashPk);
   if (files > 1) head.files = files;
+  if (guardians) head.g = { k: guardians.need, n: guardians.keys.length, ids: guardians.keys.map((g) => kemId(g.kemPk)), id: b64u(rand(16)) };
   const header = te.encode(JSON.stringify(head));
   const cek = rand(32);
   const slots = recipients.map((r) => {
     const { cipherText, sharedSecret } = kem.encapsulate(r.kemPk);
     const nn = rand(NONCE);
     return concat(cipherText, nn, gcm(kdf(sharedSecret, 'file-wrap'), nn, header).encrypt(cek));
+  });
+  if (guardians) split(cek, guardians.need, guardians.keys.length).forEach((sh, i) => {
+    const { cipherText, sharedSecret } = kem.encapsulate(guardians.keys[i].kemPk);
+    const nn = rand(NONCE);
+    slots.push(concat(cipherText, nn, gcm(kdf(sharedSecret, 'file-guard'), nn, concat(header, Uint8Array.of(i))).encrypt(sh)));
   });
   const parts = [MAGIC, u32(header.length), header, ...slots];
   for (let i = 0; i < n; i++) {
@@ -74,21 +82,25 @@ export function inspectFile(b) {
   if (8 + hl > b.length) throw new Error('This sealed file is damaged.');
   const header = b.subarray(8, 8 + hl);
   let meta; try { meta = JSON.parse(td.decode(header)); } catch { throw new Error('This sealed file is damaged.'); }
-  if ((meta.v !== 1 && meta.v !== 2) || (meta.v === 2 && typeof meta.slh !== 'string') || !Number.isInteger(meta.n) || meta.n < 1 || !Number.isInteger(meta.size) || meta.size < 0 || meta.chunk !== CHUNK) throw new Error('This sealed file is damaged.');
+  const g = meta.g;
+  if (g !== undefined && (!g || !Number.isInteger(g.k) || !Number.isInteger(g.n) || g.n < 2 || g.n > MAX_GUARDIANS || g.k < 2 || g.k > g.n || !Array.isArray(g.ids) || g.ids.length !== g.n || typeof g.id !== 'string')) throw new Error('This sealed file is damaged.');
+  if ((meta.v !== 1 && meta.v !== 2) || (meta.v === 2 && typeof meta.slh !== 'string') || !Number.isInteger(meta.n) || meta.n < (g ? 0 : 1) || !Number.isInteger(meta.size) || meta.size < 0 || meta.chunk !== CHUNK) throw new Error('This sealed file is damaged.');
   const start = 8 + hl, nc = count(meta.size);
   const bodyLen = nc * (NONCE + TAG) + meta.size;
   const sigLen = SIG + (meta.v === 2 ? SIG2 : 0);
-  if (b.length !== start + meta.n * SLOT + bodyLen + sigLen) throw new Error('This sealed file is damaged or cut short.');
+  const gl = g ? g.n * GSLOT : 0;
+  if (b.length !== start + meta.n * SLOT + gl + bodyLen + sigLen) throw new Error('This sealed file is damaged or cut short.');
   const fromPk = unb64u(meta.from);
   const end = b.length - sigLen, d = digest([b.subarray(0, end)]);
   const signed = dsa.verify(b.subarray(end, end + SIG), d, fromPk);
   let hashPk = null, hashSigned = null;
   if (meta.v === 2) { hashPk = unb64u(meta.slh); hashSigned = hashPk.length === 32 && slh.verify(b.subarray(end + SIG), d, hashPk); }
   const slots = []; for (let i = 0; i < meta.n; i++) slots.push(b.subarray(start + i * SLOT, start + (i + 1) * SLOT));
-  return { meta, header, slots, body: b.subarray(start + meta.n * SLOT, end), fromPk, signed, hashPk, hashSigned, size: b.length };
+  const gslots = []; const g0 = start + meta.n * SLOT; if (g) for (let i = 0; i < g.n; i++) gslots.push(b.subarray(g0 + i * GSLOT, g0 + (i + 1) * GSLOT));
+  return { meta, header, slots, gslots, guard: g || null, fileId: g ? hex(sha3_256(header)).slice(0, 16).toUpperCase() : null, body: b.subarray(g0 + gl, end), fromPk, signed, hashPk, hashSigned, size: b.length };
 }
 
-export function openFile(me, b) {
+export function openFile(me, b, { shares = null } = {}) {
   const e = inspectFile(b);
   if (!e.signed) throw new Error('Signature check failed: this file was changed after it was sealed.');
   if (e.hashSigned === false) throw new Error('SLH-DSA signature check failed: this file was changed after it was sealed.');
@@ -97,13 +109,20 @@ export function openFile(me, b) {
     const ss = kem.decapsulate(s.subarray(0, 1120), me.kemSk);
     try { cek = gcm(kdf(ss, 'file-wrap'), s.subarray(1120, 1132), e.header).decrypt(s.subarray(1132)); break; } catch { /* not this slot */ }
   }
+  if (!cek && e.guard && shares) cek = combine(shares, e.guard.k);
+  if (!cek && e.guard) {
+    const mine = me ? guardianIndex(me, e) : -1;
+    const err = new Error(mine >= 0 ? `You are guardian ${mine + 1} of ${e.guard.n} for this file. It opens only with ${e.guard.k} of ${e.guard.n} guardian shares. You can release your share to the person who should open it.` : `This file is protected by Vault Guardians. It opens with ${e.guard.k} of ${e.guard.n} guardian shares.`);
+    err.code = 'guardians'; err.guardian = mine; err.info = e; throw err;
+  }
   if (!cek) throw new Error('This file was not sealed to your key.');
   const out = new Uint8Array(e.meta.size), n = count(e.meta.size);
   let p = 0;
   for (let i = 0; i < n; i++) {
     const len = Math.min(CHUNK, e.meta.size - i * CHUNK);
     const nn = e.body.subarray(p, p + NONCE), ct = e.body.subarray(p + NONCE, p + NONCE + len + TAG);
-    out.set(gcm(cek, nn, chunkAad(e.header, i, i === n - 1)).decrypt(ct), i * CHUNK);
+    let pt; try { pt = gcm(cek, nn, chunkAad(e.header, i, i === n - 1)).decrypt(ct); } catch (x) { if (shares) throw new Error('These shares do not open this file. They may be from another file, or a share is wrong.'); throw x; }
+    out.set(pt, i * CHUNK);
     p += NONCE + len + TAG;
   }
   return { ...e, data: out };
@@ -164,10 +183,10 @@ export function unbundle(b) {
   } catch { return null; }
 }
 // Seal several files as one: a bundle with a .zip name, and the count in the header.
-export function sealFiles(me, recipients, files, { name, hash = false } = {}) {
-  if (files.length === 1) return sealFile(me, recipients, files[0].bytes, { name: files[0].name, type: files[0].type, hash });
+export function sealFiles(me, recipients, files, { name, hash = false, guardians = null } = {}) {
+  if (files.length === 1) return sealFile(me, recipients, files[0].bytes, { name: files[0].name, type: files[0].type, hash, guardians });
   const z = bundle(files);
-  return sealFile(me, recipients, z, { name: (safeName(name || `${files.length} files`).replace(/\.zip$/i, '')) + '.zip', type: 'application/zip', hash, files: files.length });
+  return sealFile(me, recipients, z, { name: (safeName(name || `${files.length} files`).replace(/\.zip$/i, '')) + '.zip', type: 'application/zip', hash, files: files.length, guardians });
 }
 
 // ---------- 0.29: see a file before you save it ----------
@@ -182,4 +201,72 @@ export function previewKind(name) {
   if (x === 'pdf') return { kind: 'pdf', type: 'application/pdf' };
   if (TXT.has(x)) return { kind: 'text', type: 'text/plain' };
   return null;
+}
+
+// ---------- 0.30: Vault Guardians ----------
+// The file key is split with Shamir's secret sharing over GF(256) into one share per guardian, any k of which
+// rebuild it (fewer reveal nothing about it, whatever the computer). Each share is wrapped to its guardian's key
+// with X-Wing like any other slot, with the header and the guardian's position as associated data. Opening needs
+// k shares: each guardian opens the sealed file, takes out their share and releases it, sealed and signed, to
+// the person who should open it (a .qqg file). That person loads k releases and the file opens. Shares are never
+// sent anywhere by the app.
+export const MAX_GUARDIANS = 10, GEXT = '.qqg';
+const kemId = (pk) => hex(sha3_256(pk)).slice(0, 16).toUpperCase().match(/.{4}/g).join('-');
+function checkGuardians(g) {
+  const n = g?.keys?.length || 0;
+  if (n < 2) throw new Error('Pick at least 2 guardians.');
+  if (n > MAX_GUARDIANS) throw new Error(`Up to ${MAX_GUARDIANS} guardians.`);
+  if (new Set(g.keys.map((k) => kemId(k.kemPk))).size !== n) throw new Error('The same guardian key is picked twice.');
+  if (!Number.isInteger(g.need) || g.need < 2 || g.need > n) throw new Error(`Guardians needed must be from 2 to ${n}.`);
+}
+// GF(256) with the AES polynomial
+const EXP = new Uint8Array(512), LOG = new Uint8Array(256);
+(() => { let x = 1; for (let i = 0; i < 255; i++) { EXP[i] = x; LOG[x] = i; x ^= (x << 1) ^ (x & 0x80 ? 0x11b : 0); x &= 255; } for (let i = 255; i < 512; i++) EXP[i] = EXP[i - 255]; })();
+const gmul = (a, b) => (a && b ? EXP[LOG[a] + LOG[b]] : 0), gdiv = (a, b) => (a ? EXP[LOG[a] + 255 - LOG[b]] : 0);
+// share = x (1..n) || 32 bytes
+export function split(secret, k, n) {
+  const coef = rand((k - 1) * secret.length), out = [];
+  for (let x = 1; x <= n; x++) {
+    const sh = new Uint8Array(1 + secret.length); sh[0] = x;
+    for (let j = 0; j < secret.length; j++) { let y = 0; for (let d = k - 2; d >= 0; d--) y = gmul(y ^ coef[d * secret.length + j], x); sh[1 + j] = y ^ secret[j]; }
+    out.push(sh);
+  }
+  return out;
+}
+export function combine(shares, k) {
+  const uniq = []; for (const s of shares) if (s && s.length === 33 && s[0] && !uniq.some((u) => u[0] === s[0])) uniq.push(s);
+  if (uniq.length < k) throw new Error(`This file needs ${k} different guardian shares. ${uniq.length} loaded so far.`);
+  const use = uniq.slice(0, k), out = new Uint8Array(32);
+  for (let i = 0; i < k; i++) {
+    let l = 1; for (let m = 0; m < k; m++) if (m !== i) l = gmul(l, gdiv(use[m][0], use[m][0] ^ use[i][0]));
+    for (let j = 0; j < 32; j++) out[j] ^= gmul(use[i][1 + j], l);
+  }
+  return out;
+}
+// Which guardian (0-based) this key is, or -1.
+export function guardianIndex(me, e) { const id = kemId(me.kemPk); return e.guard ? e.guard.ids.indexOf(id) : -1; }
+// A guardian takes out their own share.
+export function guardianShare(me, b) {
+  const e = inspectFile(b);
+  if (!e.signed || e.hashSigned === false) throw new Error('Signature check failed: this file was changed after it was sealed.');
+  if (!e.guard) throw new Error('This file has no guardians.');
+  for (let i = 0; i < e.gslots.length; i++) {
+    const s = e.gslots[i], ss = kem.decapsulate(s.subarray(0, 1120), me.kemSk);
+    try { return { share: gcm(kdf(ss, 'file-guard'), s.subarray(1120, 1132), concat(e.header, Uint8Array.of(i))).decrypt(s.subarray(1132)), index: i, info: e }; } catch { /* not this one */ }
+  }
+  throw new Error('You are not a guardian of this file.');
+}
+// Release that share to one person, sealed to their key and signed by the guardian. Text, saved as .qqg.
+export function releaseShare(me, b, to) {
+  const { share, index, info } = guardianShare(me, b);
+  return { text: C.seal(me, [{ kemPk: to.kemPk }], { k: 'qqg1', file: info.fileId, share: b64u(share) }, { kind: 'guardian-share', file: info.fileId, g: index + 1 }), index, info };
+}
+// The person opening the file reads a release made for them.
+export function readRelease(me, text, e) {
+  let o; try { o = C.open(me, String(text).trim()); } catch (e) { if (/not sealed to your key/.test(e.message)) throw new Error('This guardian share was not sealed to your key: it was released to someone else.'); if (/Not a sealed|altered/.test(e.message)) throw new Error('This is not a guardian share, or it was changed.'); throw new Error('This is not a guardian share.'); }
+  if (o.payload?.k !== 'qqg1' || typeof o.payload.share !== 'string') throw new Error('This is not a guardian share.');
+  if (e && o.payload.file !== e.fileId) throw new Error('This guardian share is for another file.');
+  const share = unb64u(o.payload.share);
+  if (share.length !== 33) throw new Error('This guardian share is damaged.');
+  return { share, x: share[0], signer: C.signerId(o.fromPk), file: o.payload.file };
 }

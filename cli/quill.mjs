@@ -22,7 +22,7 @@ import * as ST from '../src/status.js';
 import * as QA from '../src/agent.js';
 import { serveStdio } from '../src/mcp.js';
 
-export const VERSION = '0.29.0';
+export const VERSION = '0.30.0';
 const KEYFILE = process.env.QUILL_KEY || path.join(os.homedir(), '.quantaquill', 'key.json');
 const out = (s = '') => process.stdout.write(s + '\n');
 const fail = (s) => { process.stderr.write('quill: ' + s + '\n'); process.exit(1); };
@@ -39,7 +39,12 @@ const HELP = `Quantaquill CLI ${VERSION}: quantum-safe tools from your terminal.
   quill seal <file> [more…] --to <0x…|card> [--to …]
                                    seal for an address that published its key, or a key card;
                                    sealed to you too. Writes <file>.qqf (several files: one .zip inside)
-  quill open <file.qqf> [--out f]  open a sealed file with your key
+  quill open <file.qqf> [--out f] [--share a.qqg …]
+                                   open a sealed file with your key, or with guardian shares
+  quill seal … --guardian <0x…|card> (2 or more) [--need N]
+                                   Vault Guardians: also opens with N of those guardians' shares
+  quill share <file.qqf> --to <0x…|card>
+                                   as a guardian, release your share to one person (.qqg)
   quill hash <file>                SHA-256, as used by the Notary
   quill lookup <0x…|hash|tx|file>  Quantum Lookup on Robinhood Chain
   quill history <0x…> [--hash-only] key history: published, rotated, revoked, backup keys, Guard
@@ -120,10 +125,10 @@ const unhex = (s) => Uint8Array.from(s.match(/../g), (h) => parseInt(h, 16));
 const read = (f) => { if (!f) fail('Give a file.'); if (!fs.existsSync(f)) fail(`No such file: ${f}`); return new Uint8Array(fs.readFileSync(f)); };
 function writeNew(f, bytes) { if (fs.existsSync(f)) fail(`${f} already exists. Move it away first.`); fs.writeFileSync(f, bytes); return f; }
 function opts(args) {
-  const o = { _: [], to: [], source: [] };
+  const o = { _: [], to: [], guardian: [], share: [], source: [] };
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
-    if (a === '--to') o.to.push(args[++i]); else if (a === '--out') o.out = args[++i]; else if (a === '--sent') o.sent = true; else if (a === '--by') o.by = true; else if (a === '--sign') o.sign = true;
+    if (a === '--to') o.to.push(args[++i]); else if (a === '--guardian') o.guardian.push(args[++i]); else if (a === '--need') o.need = +args[++i]; else if (a === '--share') o.share.push(args[++i]); else if (a === '--out') o.out = args[++i]; else if (a === '--sent') o.sent = true; else if (a === '--by') o.by = true; else if (a === '--sign') o.sign = true;
     else if (a === '--project') o.project = args[++i]; else if (a === '--version') o.ver = args[++i]; else if (a === '--key') o.key = args[++i];
     else if (a === '--sums') o.sums = args[++i]; else if (a === '--chain') o.chain = true; else if (a === '--hash-only') o.hashOnly = true;
     else if (a === '--agent') o.agent = args[++i]; else if (a === '--in') o.in = args[++i]; else if (a === '--hash') o.hash = true; else if (a === '--no-text') o.noText = true; else if (a === '--source') o.source.push(args[++i]); else if (a === '--agent-key') o.agentKey = args[++i]; else o._.push(a);
@@ -210,19 +215,28 @@ export async function main(argv) {
     }
     case 'seal': {
       const fl = o._; if (!fl.length) fail('quill seal <file> [more files…] --to <0x…|card>');
-      if (!o.to.length) fail('Who is it for? Add --to <0x address or key card>.');
+      if (!o.to.length && !o.guardian.length) fail('Who is it for? Add --to <0x address or key card>.');
       const rs = []; for (const x of o.to) rs.push(await recipient(x));
       const me = await loadKey();
       const files = fl.map((f) => ({ name: path.basename(f), bytes: read(f) }));
-      let sealed; try { sealed = F.sealFiles(me, [...rs, { kemPk: me.kemPk }], files, { name: `${files.length} files`, hash: true }); } catch (e) { fail(e.message); }
+      let guardians = null;
+      if (o.guardian.length) { const gs = []; for (const x of o.guardian) gs.push(await recipient(x)); guardians = { need: o.need || 2, keys: gs }; }
+      let sealed; try { sealed = F.sealFiles(me, [...rs, { kemPk: me.kemPk }], files, { name: `${files.length} files`, hash: true, guardians }); } catch (e) { fail(e.message); }
       const dest = o.out || (files.length > 1 ? `${files.length}-files.zip` : fl[0]) + F.EXT;
-      out(`Sealed ${files.length > 1 ? files.length + ' files ' : ''}for ${rs.length} key${rs.length > 1 ? 's' : ''} and you\n→ ${writeNew(dest, sealed)}`); return;
+      out(`Sealed ${files.length > 1 ? files.length + ' files ' : ''}for ${rs.length ? rs.length + ' key' + (rs.length > 1 ? 's' : '') + ' and ' : ''}you${guardians ? `, with Vault Guardians: ${guardians.need} of ${guardians.keys.length}` : ''}\n→ ${writeNew(dest, sealed)}`); return;
     }
     case 'open': {
       const f = o._[0], me = await loadKey();
-      let r; try { r = F.openFile(me, read(f)); } catch (e) { fail(e.message); }
+      let r; try { r = F.openFile(me, read(f), { shares: o.share.length ? o.share.map((x) => F.readRelease(me, fs.readFileSync(x, 'utf8'), F.inspectFile(read(f))).share) : null }); } catch (e) { fail(e.message + (e.code === 'guardians' ? (e.guardian >= 0 ? '\nRelease your share: quill share <file.qqf> --to <0x…|card>' : '\nAdd the shares released to you: --share a.qqg --share b.qqg') : '')); }
       const dest = o.out || path.join(path.dirname(f), F.safeName(r.meta.name));
       out(`✓ signature checked${r.hashSigned ? ' (ML-DSA-65 + SLH-DSA)' : ' (ML-DSA-65)'} · signer ${C.signerId(r.fromPk)}${r.fromPk.length === me.sigPk.length && r.fromPk.every((x, i) => x === me.sigPk[i]) ? ' (you)' : ''}\n→ ${writeNew(dest, r.data)}${r.meta.files > 1 ? `  (${r.meta.files} files inside, a plain .zip)` : ''}`); return;
+    }
+    case 'share': {
+      const f = o._[0]; if (!f || o.to.length !== 1) fail('quill share <file.qqf> --to <0x…|card>   (one person)');
+      const to = await recipient(o.to[0]), me = await loadKey();
+      let r; try { r = F.releaseShare(me, read(f), to); } catch (e) { fail(e.message); }
+      const dest = o.out || `${f.replace(/\.qqf$/i, '')}.share-${r.index + 1}${F.GEXT}`;
+      out(`Guardian ${r.index + 1} of ${r.info.guard.n}: share released, sealed to ${to.id}\n→ ${writeNew(dest, new TextEncoder().encode(r.text))}`); return;
     }
     case 'hash': return out(sha256(read(o._[0])));
     case 'lookup': {
