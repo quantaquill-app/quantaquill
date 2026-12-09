@@ -30,8 +30,8 @@ const $$ = (s) => [...document.querySelectorAll(s)];
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const nf = (n) => n.toLocaleString('en-US');
 const uid = () => C.hex(C.rand(8));
-const when = (t) => new Date(t).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-const day = (t) => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+const when = (t) => new Date(t).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'UTC' }) + ' UTC';
+const day = (t) => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 const base = () => location.origin + '/';
 let toastT;
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2600); }
@@ -504,18 +504,18 @@ function renderCapsules() {
   $('#cap-to').innerHTML = '<option value="me">Future me</option>' + data.contacts.map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join('');
   const d = $('#cap-date'); const tmr = new Date(Date.now() + 864e5).toISOString().slice(0, 10);
   d.min = tmr; if (!d.value) d.value = new Date(Date.now() + 365 * 864e5).toISOString().slice(0, 10);
-  $('#cap-list').innerHTML = data.capsules.length ? data.capsules.map((c) => `<li><span class="grow">For ${esc(c.to)}<br><span class="mono">opens ${day(c.openAt)}</span></span><button data-copen="${c.id}" type="button">View</button><button data-ccopy="${c.id}" type="button">Copy link</button></li>`).join('') : '<li class="mono">Nothing sealed yet.</li>';
+  $('#cap-list').innerHTML = data.capsules.length ? data.capsules.map((c) => `<li><span class="grow">For ${esc(c.to)}<br><span class="mono">opens ${when(c.openAt)}</span></span><button data-copen="${c.id}" type="button">View</button><button data-ccopy="${c.id}" type="button">Copy link</button></li>`).join('') : '<li class="mono">Nothing sealed yet.</li>';
 }
 $('#cap-seal').addEventListener('click', async () => {
   const text = $('#cap-body').value.trim(); if (!text) return toast('Write the letter first.');
   if (overLimit('capsules')) return;
-  const openAt = new Date($('#cap-date').value + 'T00:00:00').getTime();
+  const openAt = Date.parse($('#cap-date').value + 'T00:00:00Z');
   if (!(openAt > Date.now())) return toast('Pick a date in the future.');
   const to = $('#cap-to').value, c = data.contacts.find((x) => x.id === to);
   const env = C.seal(me, c ? [me, recipient(c)] : [me], { text }, { kind: 'capsule', openAt, to: c ? c.name : 'me' });
   data.capsules.unshift({ id: uid(), to: c ? c.name : 'future me', openAt, env, t: Date.now() });
   $('#cap-body').value = ''; await save(); renderCapsules();
-  copy(base() + '#e=' + env, `Capsule sealed until ${day(openAt)}. Link copied. Keep it somewhere safe.`);
+  copy(base() + '#e=' + env, `Capsule sealed until ${when(openAt)}. Link copied. Keep it somewhere safe.`);
 });
 $('#cap-list').addEventListener('click', (e) => {
   const c = data.capsules.find((x) => x.id === (e.target.dataset.copen || e.target.dataset.ccopy)); if (!c) return;
@@ -536,7 +536,7 @@ async function renderEnvelope(str) {
     <span>Sealed</span><span>${when(e.meta.t)}</span>
     <span>Recipients</span><span>${e.meta.n} (each wrapped with ML-KEM-768 + X25519)</span>
     <span>Size</span><span>${nf(e.size)} bytes</span>
-    ${e.meta.kind === 'capsule' ? `<span>Opens</span><span>${day(e.meta.openAt)}</span>` : ''}</div>`;
+    ${e.meta.kind === 'capsule' ? `<span>Opens</span><span>${when(e.meta.openAt)}</span>` : ''}</div>`;
   if (!e.signed) { el.innerHTML = head + '<p class="body bad">This envelope was changed after it was sealed. It will not be opened.</p>'; return; }
   if (e.meta.kind === 'capsule' && Date.now() < e.meta.openAt) {
     el.innerHTML = head + '<div class="count" id="cd"></div><p>The date is part of the signed envelope. This app will not open it early.</p>';
@@ -719,7 +719,7 @@ $('#qc-go').addEventListener('click', async () => {
     if (!v.ok) throw new Error(v.why);
     const c = { id: uid(), wallet: v.wallet, key: v.key, tx, block: v.block, time: v.time, code };
     (data.claims ||= []).unshift(c); await save(); renderQuantum();
-    $('#qcc-w').textContent = c.wallet; $('#qcc-k').textContent = v.id; $('#qcc-t').textContent = new Date(c.time).toLocaleString(); $('#qcc-b').textContent = nf(c.block); $('#qcc-tx').textContent = tx;
+    $('#qcc-w').textContent = c.wallet; $('#qcc-k').textContent = v.id; $('#qcc-t').textContent = when(c.time); $('#qcc-b').textContent = nf(c.block); $('#qcc-tx').textContent = tx;
     $('#qc-cert').classList.remove('hide'); $('#qc-copy').dataset.id = c.id;
     st.textContent = 'Claim recorded.';
   } catch (e) { st.textContent = e.message || 'Cancelled.'; }
@@ -736,7 +736,7 @@ $('#qv-go').addEventListener('click', async () => {
     const r = m ? await QT.verify(m[1], m[2]) : { ok: false, why: 'This is not a claim link.' };
     out.classList.add(r.ok ? 'ok' : 'bad');
     out.innerHTML = r.ok
-      ? `<b>Valid claim.</b> Wallet ${esc(r.wallet)} is linked to ML-DSA-65 key ${esc(r.id)}, recorded ${esc(new Date(r.time).toLocaleString())}.<br><span class="mono">block ${nf(r.block)} · ${esc(r.tx)}</span>`
+      ? `<b>Valid claim.</b> Wallet ${esc(r.wallet)} is linked to ML-DSA-65 key ${esc(r.id)}, recorded ${esc(when(r.time))}.<br><span class="mono">block ${nf(r.block)} · ${esc(r.tx)}</span>`
       : `<b>Not valid.</b> ${esc(r.why)}`;
   } catch (e) { out.classList.add('bad'); out.textContent = e.message; }
 });
@@ -891,7 +891,7 @@ async function stRun() {
     const rs = await ST.chainChecks();
     out.innerHTML = rs.map((c) => okLi(stState(c), c.label, c.detail)).join('');
     const bad = rs.filter((c) => c.state === 'bad').length, warn = rs.filter((c) => c.state === 'warn').length;
-    $('#st-when').textContent = `${bad ? `${bad} not working` : warn ? `${warn} to look at` : 'All working'} · checked ${new Date().toLocaleTimeString()}`;
+    $('#st-when').textContent = `${bad ? `${bad} not working` : warn ? `${warn} to look at` : 'All working'} · checked ${new Date().toISOString().slice(11, 19)} UTC`;
   } catch (e) { out.innerHTML = okLi(false, 'Could not run the checks', e.message); }
   finally { b.disabled = false; }
 }
@@ -1522,7 +1522,7 @@ $('#rc-files').addEventListener('change', (e) => { rcFiles = [...e.target.files]
 $('#rc-key').addEventListener('change', rcRun);
 // ---------------- Quantum Seal (0.22) ----------------
 let tsLast = null;
-{ const d = new Date(Date.now() + 7 * 864e5); d.setMinutes(0, 0, 0); const p = (n) => String(n).padStart(2, '0'); $('#ts-when').value = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:00`; }
+{ $('#ts-when').value = new Date(Math.floor((Date.now() + 7 * 864e5) / 36e5) * 36e5).toISOString().slice(0, 16); }
 const tsMode = () => document.querySelector('input[name="ts-mode"]:checked').value;
 const tsCheckPass = (p) => PS.verifyPass(PS.encode(p), { base: ZK });
 function tsKeep(seal) {
@@ -1535,7 +1535,7 @@ $('#ts-seal').addEventListener('click', async () => {
   const b = $('#ts-seal'), st = $('#ts-st'); st.className = 'nv-out';
   let seal;
   try {
-    const opens = new Date($('#ts-when').value).getTime();
+    const opens = Date.parse($('#ts-when').value + ':00Z');
     if (!opens || opens <= Date.now()) throw new Error('Choose an opening time in the future.');
     seal = TS.makeSeal($('#ts-topic').value, $('#ts-text').value, opens);
   } catch (e) { st.classList.add('bad'); st.textContent = e.message; return; }

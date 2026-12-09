@@ -74,7 +74,7 @@ export function score({ wallet = null, device = null, mineId = null } = {}) {
     const g = h.guard, p = g?.pending, odd = !!p && !p.cancelled && (p.kind === 'revoke' || (mineId && p.id !== mineId));
     if (!cur || cur.revoked) na('key', 'guard', 'Quantum Guard on', 5, 'No key in force to guard.');
     else if (!g?.on) add('key', 'guard', 'Quantum Guard on', 5, 0, 'warn', `Key changes on this address count at once. If this wallet were ever taken, its key could be swapped right away.`, device?.cli ? 'Turn it on on the Keys page of the site: one 0 ETH record.' : 'Turn on Quantum Guard on the Keys page: one 0 ETH record, signed by your key.');
-    else if (odd) add('key', 'guard', 'Quantum Guard on', 5, 2, 'warn', `Guard is on, and ${p.kind === 'key' ? `a new key (${p.id}) that is not the key on this device` : 'a revoke by the wallet alone'} is waiting until ${new Date(p.due).toUTCString()}.`, 'If you did not make this change, cancel it on the Keys page before the time is up.');
+    else if (odd) add('key', 'guard', 'Quantum Guard on', 5, 2, 'warn', `Guard is on, and ${p.kind === 'key' ? `a new key (${p.id}) that is not the key on this device` : 'a revoke by the wallet alone'} is waiting until ${new Date(p.due).toUTCString().replace('GMT', 'UTC')}.`, 'If you did not make this change, cancel it on the Keys page before the time is up.');
     else add('key', 'guard', 'Quantum Guard on', 5, 5, 'ok', `Guard is on: a new key waits 3 days and must prove itself, and key ${cur.id} can cancel it.${p && !p.cancelled ? ' A change of yours is waiting.' : ''}`);
     if (!h.keys.length) na('key', 'history', 'Key history checks out', 5, 'No key history yet.');
     else {

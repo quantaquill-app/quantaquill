@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.28.1 — 2026-12-09
+
+- **Every time on the site is now in UTC**, with "UTC" next to it, the same for everyone: key histories, Lookup, agent keys, receipts, claims, Quantum Guard, the Status page and sealed files. Before, most times followed the visitor's own clock, with no time zone shown.
+- **Tool tree as a chart**: every branch and tool sits in its own rounded card with a status dot, with more room between them and across the screen. It now reads left to right: Quantaquill, then the four branches, then every tool on one line. Branches are bundles of fine strands that twist like a cable and open out across the side of each card, with small beads running along them. Only the Quantaquill card still glows.
+- Quantum Seal: "Opens" is entered in UTC. Time capsules open at 00:00 UTC on the chosen day.
+- CLI 0.28.1 (no other changes).
+
 ## 0.28.0 — 2026-12-09
 
 **Agent Key.** Your agent signs with its own key, never with yours.

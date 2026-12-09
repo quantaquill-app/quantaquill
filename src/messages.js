@@ -99,7 +99,7 @@ export async function prepareBackup(me, opts = {}) {
   const from = opts.from || (await B.account(opts.eth));
   const cur = await B.keyOf(from, opts.f);
   const w = cur?.history.guard?.pending;
-  if (w && w.kind === 'key' && w.id === me.id) throw new Error(`Your key is waiting for Guard’s 3 days and takes effect on ${new Date(w.due).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}. Add its backup key after that.`);
+  if (w && w.kind === 'key' && w.id === me.id) throw new Error(`Your key is waiting for Guard’s 3 days and takes effect on ${new Date(w.due).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'UTC' })} UTC. Add its backup key after that.`);
   if (!cur || cur.id !== me.id) throw new Error(cur ? `${B.short(from)} has a different key published (${cur.id}). A backup key can only be added to your own published key.` : `${B.short(from)} has no key published yet. Publish your key first, then add its backup key.`);
   if (cur.revoked) throw new Error('That key was revoked, so a backup key would not count.');
   if (cur.backup) throw new Error(`This key already has a backup key on chain (${cur.backup.id}). Only the first one counts.`);

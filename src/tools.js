@@ -69,8 +69,8 @@ function inspector(getMe) {
       <span>Signature</span><span>${e.signed ? '<b class="good">ML-DSA-65 valid</b>' : '<b class="bad">INVALID: changed after sealing</b>'}</span>
       <span>Signed by</span><span class="mono">${C.signerId(e.fromPk)}</span>
       <span>Kind</span><span>${esc(e.meta.kind || 'envelope')}</span>
-      <span>Sealed</span><span>${new Date(e.meta.t).toUTCString()}</span>
-      ${e.meta.openAt ? `<span>Opens</span><span>${new Date(e.meta.openAt).toUTCString()}</span>` : ''}
+      <span>Sealed</span><span>${new Date(e.meta.t).toUTCString().replace('GMT', 'UTC')}</span>
+      ${e.meta.openAt ? `<span>Opens</span><span>${new Date(e.meta.openAt).toUTCString().replace('GMT', 'UTC')}</span>` : ''}
       <span>Recipients</span><span>${e.meta.n}</span>
       <span>Size</span><span>${nf(e.size)} bytes</span>
       <span>For you?</span><span>${mine}</span></div>

@@ -708,3 +708,79 @@ body.map-open{overflow:hidden}
 .back[hidden]{display:none}
 @media (max-width:760px){.back{font-size:13px;padding:6px 9px}}
 .ag-text{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--bg2,rgba(255,255,255,.03));border-radius:10px;padding:10px 12px;font-size:14px}
+
+/* 0.28.1 the tree as a chart: every branch and tool in its own box */
+.m-root a{padding:8px 18px;border:1px solid rgba(239,106,79,.55);background:rgba(28,20,16,.88);box-shadow:0 10px 30px rgba(0,0,0,.35)}
+.m-root a b{font-size:28px}
+.m-gh{padding:9px 14px;border:1px solid rgba(243,238,229,.28);background:rgba(24,21,18,.9);box-shadow:0 10px 28px rgba(0,0,0,.35);width:224px;transition:border-color .2s}
+.m-gh b{font-size:23px;color:#f3eee5}
+.m-g li a{padding:9px 13px;border:1px solid rgba(243,238,229,.14);border-radius:0;background:rgba(20,18,15,.88);width:224px;box-shadow:0 8px 22px rgba(0,0,0,.3);transition:border-color .2s,background .2s}
+.m-g li a b{font-size:15px}
+.m-g li a small{font-size:12.5px}
+.m-g li a:hover,.m-g li a:focus-visible{border-color:#ffbf6b;background:rgba(40,31,22,.95)}
+.m-g li a:focus-visible{outline:none}
+.m-g li a.on{border-color:#ef6a4f;background:rgba(48,24,18,.92)}
+.m-root a.on{border-color:#ef6a4f}
+.m-g:has(li a:hover) .m-gh,.m-g:has(li a.on) .m-gh{border-color:rgba(239,106,79,.7)}
+@media (max-width:760px){
+  .m-root a{padding:6px 12px}.m-root a b{font-size:22px}
+  .m-gh{padding:8px 30px 8px 12px;width:calc(100vw - 84px)}
+  .m-gh .m-car{right:14px;top:50%;margin-top:-5px}
+  .m-g li a{padding:7px 11px;width:calc(100vw - 110px)}
+  .m-g li a b{font-size:15px}.m-g li a small{font-size:12px;white-space:normal}
+}
+
+/* 0.28.1 boxes with depth: a lit top edge, a solid lower side and a soft drop shadow; they rise when you point at them */
+.m-root a,.m-gh,.m-g li a{border-radius:6px;border:1px solid rgba(243,238,229,.16);border-top-color:rgba(255,236,210,.34);
+  background:linear-gradient(180deg,rgba(52,45,37,.96),rgba(26,23,19,.97));
+  box-shadow:inset 0 1px 0 rgba(255,240,220,.12),0 4px 0 #0a0908,0 5px 0 rgba(243,238,229,.08),0 14px 26px rgba(0,0,0,.55);
+  transition:box-shadow .2s,border-color .2s,background .2s,margin .2s}
+.m-root a{border-color:rgba(239,106,79,.6);border-top-color:rgba(255,160,130,.75);background:linear-gradient(180deg,rgba(74,38,28,.96),rgba(34,20,15,.97));
+  box-shadow:inset 0 1px 0 rgba(255,200,180,.18),0 5px 0 #1a0c08,0 6px 0 rgba(239,106,79,.25),0 18px 34px rgba(0,0,0,.6)}
+.m-gh{background:linear-gradient(180deg,rgba(64,56,46,.97),rgba(30,26,22,.97));border-color:rgba(243,238,229,.26);border-top-color:rgba(255,236,210,.45)}
+.m-g li a:hover,.m-g li a:focus-visible{margin-top:-3px;border-color:#ffbf6b;background:linear-gradient(180deg,rgba(82,62,38,.97),rgba(40,30,20,.97));
+  box-shadow:inset 0 1px 0 rgba(255,220,170,.22),0 7px 0 #0a0908,0 8px 0 rgba(255,191,107,.25),0 20px 34px rgba(0,0,0,.6)}
+.m-g li a.on{border-color:#ef6a4f;background:linear-gradient(180deg,rgba(86,40,28,.97),rgba(40,20,15,.97))}
+.m-g:has(li a:hover) .m-gh,.m-g:has(li a.on) .m-gh{border-color:rgba(239,106,79,.75)}
+
+/* 0.28.1 wider chart: the four columns spread across the screen */
+.map-tree{max-width:1520px}
+@media (min-width:761px) and (max-width:1180px){.m-gh,.m-g li a{width:186px}.m-g li a small{white-space:normal}}
+
+/* 0.28.1 boxes: dark rounded cards with a fine light edge and a status dot */
+.m-root a,.m-gh,.m-g li a{border-radius:12px;background:rgba(14,13,11,.94);border:1px solid rgba(243,238,229,.38);
+  box-shadow:0 0 0 1px rgba(0,0,0,.4),0 12px 30px rgba(0,0,0,.55);margin-top:0}
+.m-root a{border-color:rgba(239,106,79,.85);background:rgba(22,14,11,.95);box-shadow:0 0 24px rgba(239,106,79,.18),0 12px 30px rgba(0,0,0,.55)}
+.m-gh{border-color:rgba(243,238,229,.7);background:rgba(16,15,13,.96);box-shadow:0 0 22px rgba(243,238,229,.06),0 12px 30px rgba(0,0,0,.55)}
+.m-gh b{font:600 21px Schibsted,sans-serif;letter-spacing:-.01em}
+.m-g li a small,.m-gh small{font-family:SplineMono,monospace;letter-spacing:.02em}
+.m-g li a small{font-size:11.5px}
+.m-gh,.m-g li a{position:absolute}
+.m-gh::after,.m-g li a::after{content:'';position:absolute;right:12px;top:12px;width:6px;height:6px;border-radius:50%;background:#efe9de;opacity:.8}
+.m-g li a:hover,.m-g li a:focus-visible{margin-top:0;border-color:#ffbf6b;background:rgba(30,23,15,.96);box-shadow:0 0 26px rgba(255,191,107,.22),0 12px 30px rgba(0,0,0,.55)}
+.m-g li a:hover::after{background:#ffbf6b;opacity:1}
+.m-g li a.on{border-color:#ef6a4f;background:rgba(32,16,12,.96);box-shadow:0 0 24px rgba(239,106,79,.25),0 12px 30px rgba(0,0,0,.55)}
+.m-g li a.on::after{background:#ef6a4f;opacity:1}
+.m-g:has(li a:hover) .m-gh b,.m-g:has(li a.on) .m-gh b{font-style:normal}
+@media (max-width:760px){.m-gh::after{display:none}.m-gh b{font-size:19px}}
+
+/* 0.28.1 left-to-right chart: one-line tool cards on wide screens */
+@media (min-width:761px){
+  .m-g li a{width:340px;display:flex;align-items:baseline;gap:12px;padding:10px 34px 10px 14px;white-space:nowrap}
+  .m-g li a small{display:inline;margin-top:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .m-g li a::after{top:50%;margin-top:-3px}
+  .m-gh{width:200px}
+  .m-root a b{font-size:30px}
+}
+@media (min-width:761px) and (max-width:1180px){.m-gh{width:160px}.m-g li a{width:330px}.m-g li a small{white-space:nowrap}}
+@media (min-width:1181px){.m-g li a{width:384px}}
+
+/* 0.28.1 the head of the chart: a bigger root card */
+.m-root a small,.m-root a .m-rc{display:none}
+@media (min-width:761px){
+  .m-root a{padding:22px 30px 20px;min-width:250px;border-width:1.5px}
+  .m-root a b{display:block;font-size:44px;line-height:1}
+  .m-root a small{display:block;margin-top:12px;font:13px SplineMono,monospace;letter-spacing:.12em;text-transform:uppercase;color:#efb9a6}
+  .m-root a .m-rc{display:block;margin-top:6px;font:12px SplineMono,monospace;letter-spacing:.06em;color:#8f877b}
+  .m-root a::after{content:'';position:absolute;right:14px;top:14px;width:7px;height:7px;border-radius:50%;background:#ef6a4f;box-shadow:0 0 10px #ef6a4f}
+}
