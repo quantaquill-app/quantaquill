@@ -19,8 +19,9 @@ import * as R from '../src/release.js';
 import * as TS from '../src/timeseal.js';
 import * as SE from '../src/security.js';
 import * as ST from '../src/status.js';
+import { serveStdio } from '../src/mcp.js';
 
-export const VERSION = '0.25.0';
+export const VERSION = '0.26.0';
 const KEYFILE = process.env.QUILL_KEY || path.join(os.homedir(), '.quantaquill', 'key.json');
 const out = (s = '') => process.stdout.write(s + '\n');
 const fail = (s) => { process.stderr.write('quill: ' + s + '\n'); process.exit(1); };
@@ -58,10 +59,12 @@ const HELP = `Quantaquill CLI ${VERSION}: quantum-safe tools from your terminal.
   quill timeseal code <qql1:…>     read an opening code: topic, time and the sealed answer
   quill inbox <0x…> [--sent]       read your Quantum Messages (and receipts)
   quill notary <file> <tx>         check a file against its notary record
+  quill mcp                        Quill MCP: read-only tools for AI assistants (MCP over stdio).
+                                   Never loads your key, never signs, never sends a transaction
 
   Key file: ${KEYFILE} (set QUILL_KEY to use another).
   Passphrase: asked for, or from QUILL_PASSPHRASE.
-  Lookup and inbox read rpc.mainnet.chain.robinhood.com. Nothing else is contacted.`;
+  Lookup, inbox and mcp read rpc.mainnet.chain.robinhood.com. Nothing else is contacted.`;
 
 // ---------- prompts ----------
 function ask(q, hidden = false) {
@@ -423,6 +426,7 @@ export async function main(argv) {
       if (n.hash !== h) { out(`✗ no match\n  file  ${h}\n  chain ${n.hash}`); process.exit(1); }
       out(`✓ match: this exact file was recorded ${when(n.time)}, block ${n.block}, by ${n.by}`); return;
     }
+    case 'mcp': { serveStdio({ version: VERSION }); return; } // 0.26: read-only; the key file is never opened
     default: fail(`Unknown command "${cmd}". Run: quill help`);
   }
 }

@@ -39,6 +39,8 @@ A notebook, sealed rooms and time capsules with an AI that runs on your own devi
 | Status | Live checks from your browser at /status: Robinhood Chain RPC, QuillBook code matched byte for byte with its source, the QUILL token, and a self-test of the post-quantum code on this device. Every contract address in one place. `quill status`. | `src/status.js`, `src/app.js` |
 | Quantum Receipts | After opening a message, the recipient can send a signed `QQK1` receipt (opened or agreed) naming that message and its ciphertext hash. The sender sees it under Sent, checked against the recipient’s key history. Public by design, sent only by choice. | `src/messages.js`, `src/app.js` |
 | Quantum CLI | `quill.mjs` for Node.js 20+: keys, sign, verify, seal, open, lookup, history, cosigners, agreement, vouches, witness, release, timeseal, security, status, inbox, notary. Read-only on chain. | `cli/quill.mjs` |
+| Quill MCP | `quill mcp`: a Model Context Protocol server over stdio, so AI assistants can read QuillBook: keys, history and Quantum Guard, Quantum Security, notary, co-signers, agreements, vouches, seals, status. Read-only: no key is loaded, nothing is signed or sent. | `src/mcp.js` |
+| Quill API | The same read-only tools as static JSON at `quantaquill.com/api/`, rebuilt every hour, for agents that can only read web pages. | `scripts/api-snapshot.mjs` |
 | Holder perks | Link a wallet by signing a plain message (no transaction). The QUILL balance is read from Robinhood Chain; 1,000,000 QUILL unlocks unlimited rooms and capsules, the Qwen3 1.7B model on supported GPUs and a Holder badge. | `src/holder.js`, `src/app.js` |
 | Seal lab | Make keys, seal, attack with a wrong key, flip one bit, watch it fail. | `src/tools.js` |
 | Envelope check, passphrase test, live connections, build check, benchmark | Working tools on the Proof and Speed pages. | `src/tools.js` |
@@ -124,6 +126,8 @@ The Security page hashes the code your browser is running and compares it with `
 - [Threat model](docs/threat-model.md): what it protects and what it does not
 - [Verify the live site](docs/verify.md)
 - [Sign and check releases](docs/release.md): QUILLSUMS, the CLI and the GitHub Action
+- [Quill MCP](docs/mcp.md): read-only tools for AI assistants
+- [Quill API](docs/api.md): read-only JSON for agents that read web pages
 - [Security policy](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md)
 
 ## License

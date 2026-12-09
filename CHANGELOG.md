@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.26.0 — 2026-12-09
+
+**Quill MCP.** AI assistants can now read Quantaquill, and only read.
+
+- **`quill mcp`**: a Model Context Protocol server over stdio, built into the CLI (`quill.mjs`, Node.js 20+). Add `node /full/path/to/quill.mjs mcp` to any MCP client.
+- **Ten read-only tools**: `quill_lookup`, `quill_key`, `quill_history`, `quill_security`, `quill_notary`, `quill_cosigners`, `quill_agreements`, `quill_vouches`, `quill_timeseal`, `quill_status`. Each answers with a short text and the same facts as JSON, with times in UTC and explorer links.
+- **Nothing can be written.** It never opens your key file, never asks for a passphrase, never signs and never sends a transaction. It reads only the public Robinhood Chain RPC. Files are given by SHA-256, so it never reads your files either.
+- Signatures and key histories are checked with the same code as the site and the CLI, so a node can hide records but cannot forge one.
+- **Quill API**: the same read-only tools as static JSON at quantaquill.com/api/, for agents that can only read web pages. `index.json` lists every address and file on QuillBook; `address/<0x…>.json` has its key, history, Quantum Security score and vouches; `file/<sha256>.json` has its records, co-signers and agreements; `status.json` the live chain checks. Rebuilt about every hour by the Pages workflow, with no server and no key. Docs: docs/api.md.
+- **CLI 0.26.0**: `quill mcp`. The CLI page on the site shows how to set it up. Docs: docs/mcp.md.
+- Tests: the protocol handshake, every tool marked read-only, a check that the MCP code has no write path, key, history, lookup and security on a fake chain, bad input as a tool error, and the stdio server end to end (115 tests in total).
+
 ## 0.25.1 — 2026-12-09
 
 **A new look.** The whole site is dark, and every tool hangs on one tree.
