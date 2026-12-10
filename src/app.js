@@ -24,6 +24,7 @@ import * as SE from './security.js';
 import * as ST from './status.js';
 import * as QA from './agent.js';
 import * as RL from './relay.js';
+import * as MEM from './memory.js';
 import { BYTECODE as BOOK_CODE } from './quillbook.js';
 
 const $ = (s) => document.querySelector(s);
@@ -91,7 +92,7 @@ function overLimit(kind) {
 }
 
 // ---------------- routing ----------------
-const LOCKED_VIEWS = ['notebook', 'rooms', 'capsule', 'vault'];
+const LOCKED_VIEWS = ['notebook', 'rooms', 'capsule', 'vault', 'memory'];
 let decView = () => {};
 const nav = (path) => { if (location.pathname + location.hash !== path) history.pushState(null, '', path); route(); };
 function route() {
@@ -128,6 +129,8 @@ function show(v, after) {
   if (v === 'notary') renderNotary();
   if (v === 'quantum') renderQuantum();
   if (me && v === 'vault') renderVault();
+  if (me && v === 'memory') renderMemory();
+  if (v === 'ai') paiMem();
   if (v === 'sign') renderSign();
   if (v === 'lookup') renderLookup();
   if (v === 'status') renderStatus(); else stopStatus();
@@ -570,6 +573,45 @@ async function renderEnvelope(str) {
 // (Performance API) from Send to the last word, so "nothing left this device" is measured, not claimed.
 const chat = [];
 let chatBusy = false;
+let chatId = uid();
+// ---------------- quantum memory (0.33) ----------------
+const mem = () => MEM.ensure(data);
+function paiMem() {
+  const el = $('#pai-mem'); if (!el) return;
+  if (!me) { el.innerHTML = 'Quantum Memory: <a href="/memory">unlock your key</a> and the AI can remember you, sealed to your key.'; return; }
+  const st = MEM.stats(mem());
+  el.innerHTML = `Quantum Memory · ${st.facts} remembered · chats ${mem().on ? 'kept' : 'not kept'} · sealed to your key · <a href="/memory">open</a>`;
+}
+async function keepChat() { if (me && mem().on && MEM.upsertChat(mem(), chatId, chat)) await save(); }
+function renderMemory() {
+  const m = mem();
+  $('#mem-on').checked = m.on;
+  $('#mem-facts').innerHTML = m.facts.length ? [...m.facts].sort((a, b) => b.t - a.t).map((f) => `<li><span class="grow">${esc(f.text)}<br><span class="mono">${when(f.t)}</span></span><button data-mfdel="${f.id}" type="button">Forget</button></li>`).join('') : '<li><span class="mono">Nothing remembered yet.</span></li>';
+  $('#mem-chats').innerHTML = m.chats.length ? [...m.chats].sort((a, b) => b.t - a.t).map((c) => `<li><span class="grow">${esc(c.title)}<br><span class="mono">${c.msgs.length} messages · ${when(c.t)}</span></span><button data-mcopen="${c.id}" type="button">Open</button><button data-mcdel="${c.id}" type="button">Forget</button></li>`).join('') : `<li><span class="mono">${m.on ? 'No kept chats yet. Your next Private AI chat will show up here.' : 'Not keeping chats. Turn it on above if you want to.'}</span></li>`;
+  $('#mem-size').textContent = lastBlob ? `Your sealed data on this device: ${nf(lastBlob.length)} bytes, memory included.` : '';
+}
+async function memAdd() {
+  try { MEM.addFact(mem(), $('#mem-in').value); } catch (e) { return toast(e.message); }
+  $('#mem-in').value = ''; await save(); renderMemory(); toast('Remembered. Sealed to your key.');
+}
+$('#mem-add').addEventListener('click', memAdd);
+$('#mem-in').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); memAdd(); } });
+$('#mem-on').addEventListener('change', async (e) => {
+  mem().on = e.target.checked;
+  if (mem().on) MEM.upsertChat(mem(), chatId, chat);
+  await save(); renderMemory(); toast(mem().on ? 'Chats will be kept, sealed to your key.' : 'New chats will not be kept. Kept ones stay until you forget them.');
+});
+$('#mem-facts').addEventListener('click', async (e) => { const b = e.target.closest('[data-mfdel]'); if (!b) return; MEM.removeFact(mem(), b.dataset.mfdel); await save(); renderMemory(); toast('Forgotten.'); });
+$('#mem-chats').addEventListener('click', async (e) => {
+  const o = e.target.closest('[data-mcopen]'), d = e.target.closest('[data-mcdel]');
+  if (d) { if (!confirm('Forget this chat?')) return; MEM.removeChat(mem(), d.dataset.mcdel); await save(); renderMemory(); return toast('Chat forgotten.'); }
+  if (o) { const c = mem().chats.find((x) => x.id === o.dataset.mcopen); if (!c || chatBusy) return; chat.length = 0; chat.push(...c.msgs.map((m) => ({ ...m }))); chatId = c.id; nav('/ai'); paiRender(); }
+});
+$('#mem-forget').addEventListener('click', async () => {
+  if (!confirm('Forget everything in your Quantum Memory? This cannot be undone.')) return;
+  MEM.forgetAll(mem()); await save(); renderMemory(); toast('Your memory is empty now.');
+});
+
 function paiMeter(extra) {
   $('#pai-model').textContent = aiInfo ? aiInfo.model : 'Not loaded yet';
   $('#pai-dev').textContent = aiInfo ? (aiInfo.device === 'webgpu' ? 'Your GPU (WebGPU)' : 'Your CPU (WebAssembly)') : 'Loads on first message';
@@ -602,6 +644,13 @@ async function paiSend(text) {
   if (!text || chatBusy) return;
   chatBusy = true; $('#pai-send').disabled = true; $('#pai-in').value = '';
   const history = chat.slice();
+  const rem = MEM.parseRemember(text);
+  if (rem) {
+    chat.push({ role: 'user', content: text });
+    if (!me) chat.push({ role: 'assistant', content: 'Unlock your key first, so this can be sealed to it. Then say it again.' });
+    else { try { const f = MEM.addFact(mem(), rem); chat.push({ role: 'assistant', content: `Remembered, sealed to your key: "${f.text}". You can see or forget it on the Memory page.` }); await save(); } catch (e) { chat.push({ role: 'assistant', content: e.message }); } }
+    await keepChat(); chatBusy = false; $('#pai-send').disabled = false; paiRender(); paiMem(); $('#pai-log').dataset.done = '1'; return;
+  }
   chat.push({ role: 'user', content: text }, { role: 'assistant', content: 'Thinking on your device…' });
   paiRender();
   const box = () => $(`#pai-log .txt[data-i="${chat.length - 1}"]`);
@@ -611,7 +660,8 @@ async function paiSend(text) {
     let first = true, chunks = 0, tFirst = 0;
     // Questions about crypto or Quantaquill get the site's own FAQ as facts, and the answer is checked against them.
     const facts = paiFacts(text);
-    const prompt = facts ? `Facts:\n${facts}\n\nAnswer the question in 2 to 4 sentences using only these facts.\nQuestion: ${text}` : text;
+    let prompt = facts ? `Facts:\n${facts}\n\nAnswer the question in 2 to 4 sentences using only these facts.\nQuestion: ${text}` : text, used = [];
+    if (!facts && me) ({ prompt, used } = MEM.promptWith(mem(), text));
     const out = await ai('chat', prompt, (t) => {
       if (first) { chat[chat.length - 1].content = ''; first = false; tFirst = performance.now(); }
       chunks++; chat[chat.length - 1].content += t; const b = box(); if (b) { b.textContent = chat[chat.length - 1].content; $('#pai-log').scrollTop = 1e9; }
@@ -626,17 +676,18 @@ async function paiSend(text) {
       '#pai-speed': chunks && t1 > tFirst ? `${(chunks / ((t1 - tFirst) / 1000)).toFixed(1)} tokens/s · ${((t1 - t0) / 1000).toFixed(1)} s` : '—',
     });
     $('#pai-proof').classList.toggle('clean', reqs.length === 0);
-    $('#pai-verdict').textContent = reqs.length ? `${reqs.length} request(s) happened while answering. Look at them in your browser's Network tab.` : 'Zero requests while answering. Your words stayed on this device.';
+    $('#pai-verdict').textContent = (reqs.length ? `${reqs.length} request(s) happened while answering. Look at them in your browser's Network tab.` : 'Zero requests while answering. Your words stayed on this device.') + (used.length ? ` It used ${used.length} thing${used.length > 1 ? 's' : ''} from your Quantum Memory.` : '');
   } catch (e) {
     chat[chat.length - 1].content = 'The AI could not run here: ' + e.message;
   } finally {
     chatBusy = false; $('#pai-send').disabled = false; paiRender(); $('#pai-log').dataset.done = '1';
+    keepChat().then(paiMem).catch(() => {});
   }
 }
 $('#pai-form').addEventListener('submit', (e) => { e.preventDefault(); $('#pai-log').dataset.done = ''; paiSend($('#pai-in').value); });
 $('#pai-in').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('#pai-form').requestSubmit(); } });
 $('#pai-log').addEventListener('click', (e) => { const b = e.target.closest('[data-starter]'); if (b) { $('#pai-log').dataset.done = ''; paiSend(b.textContent); } });
-$('#pai-clear').addEventListener('click', () => { if (chatBusy) return; chat.length = 0; paiRender(); toast('Chat cleared. It was only ever in this tab.'); });
+$('#pai-clear').addEventListener('click', () => { if (chatBusy) return; chat.length = 0; chatId = uid(); paiRender(); toast(me && mem().on ? 'New chat. The last one is kept in your Quantum Memory.' : 'Chat cleared. It was only ever in this tab.'); });
 $('#pai-save').addEventListener('click', async () => {
   if (!chat.length) return toast('Nothing to save yet.');
   if (!me) { pending = '/ai'; toast('Unlock your key first. Then save again.'); nav('/keys'); return; }
@@ -645,7 +696,7 @@ $('#pai-save').addEventListener('click', async () => {
   data.notes.push(n); await save();
   toast(`Saved to your Journal, encrypted · ${nf(lastBlob.length)} bytes`);
 });
-paiRender(); paiMeter();
+paiRender(); paiMeter(); paiMem();
 
 // ---------------- post-quantum ----------------
 const qLink = (c) => location.origin + '/quantum#claim=' + c.code + '&tx=' + c.tx;

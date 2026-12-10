@@ -13,6 +13,7 @@ A notebook, sealed rooms and time capsules with an AI that runs on your own devi
 |---|---|---|
 | Keys | 32 random bytes → X-Wing (ML-KEM-768 + X25519) and ML-DSA-65 key pairs. Locked on the device with scrypt + AES-256-GCM. Recovery code to restore. | `src/crypto.js` (`identity`, `lockSeed`) |
 | Private AI | Chat with Qwen2.5 running in the browser (WebGPU or WebAssembly). A live meter counts network requests from Send to the last word, read from the Performance API. Save a chat to the Journal, encrypted. | `src/app.js`, `src/ai-worker.js` |
+| Quantum Memory | The on-device AI remembers what you tell it ("Remember that …") and, if you turn it on, keeps your chats. Stored only in this browser inside your encrypted data (AES-256-GCM under a key from your Quantaquill key). Forget one thing, one chat or everything (0.33). | `src/memory.js`, `src/app.js` |
 | Journal | Notes encrypted at rest (AES-256-GCM, key from HKDF-SHA3-256). On-device AI: summarise, title, tidy, ask your notes. Share a note sealed to a contact. | `src/app.js`, `src/ai-worker.js` |
 | Whisper | Each message sealed to every member and signed. Sent as a link; the part after `#` never reaches a web server. | `src/crypto.js` (`seal`, `open`) |
 | Capsule | Sealed letter with an open date inside the signed header. | `src/app.js` |

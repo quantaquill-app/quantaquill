@@ -22,7 +22,7 @@ import * as ST from '../src/status.js';
 import * as QA from '../src/agent.js';
 import { serveStdio } from '../src/mcp.js';
 
-export const VERSION = '0.32.0';
+export const VERSION = '0.33.0';
 const KEYFILE = process.env.QUILL_KEY || path.join(os.homedir(), '.quantaquill', 'key.json');
 const out = (s = '') => process.stdout.write(s + '\n');
 const fail = (s) => { process.stderr.write('quill: ' + s + '\n'); process.exit(1); };

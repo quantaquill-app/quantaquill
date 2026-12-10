@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.33.0 — 2026-12-10
+
+**Quantum Memory.** The on-device AI can remember you, sealed to your key.
+
+- **A new Memory page** in the Private branch (`/memory`).
+- **Remember things**: add them on the Memory page, or start a Private AI message with "Remember that …". When a question shares words with something you saved (or asks about "me"), up to five of them are added to that question, on this device. The privacy meter says how many were used.
+- **Kept chats** (off by default): turn it on and each Private AI chat is kept. Open one to continue it, or forget it.
+- **Forget**: one thing, one chat, or everything.
+- **Stored only in this browser**, inside your encrypted data: AES-256-GCM under a key made from your Quantaquill key. Nothing is uploaded and nothing goes on chain. Code: `src/memory.js`, tests: `tests/memory.test.mjs`. Docs: docs/memory.md.
+- Honest limits: the AI is small and can still be wrong; memory gives it context, it does not make answers true. Anyone who unlocks your key on this device can read your memory.
+
 ## 0.32.0 — 2026-12-10
 
 **Quantum Relay** (preview). Other projects build an AI agent on Quantaquill, with no code and no server.

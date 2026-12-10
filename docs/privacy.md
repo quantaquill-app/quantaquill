@@ -8,6 +8,7 @@ Quantaquill (the website quantaquill.com and the Quantaquill browser extension).
 
 - **Your key.** It is made in your browser and stored there, locked with your passphrase (scrypt + AES-GCM). In the extension it is kept in the extension's own storage. It is never sent anywhere. Only you hold the recovery code.
 - **Your notes, rooms, capsules, contacts and Vault list.** Encrypted with your key and stored in your browser.
+- **Your Quantum Memory** (things you asked the AI to remember, and kept chats if you turned that on). Inside the same encrypted data, stored in your browser. It is never uploaded.
 - **Files you seal or open.** Processed in your browser. They are never uploaded. Sealed files are saved wherever you choose.
 - **Text you send with the right-click menu** (extension). It is only used inside the extension: opened as a sealed envelope, saved as an encrypted Journal note, or used as a Lookup search.
 
