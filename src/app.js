@@ -2315,7 +2315,7 @@ async function relayPage(id) {
       try {
         const r = await relay.chat(id, hist), ans = r.choices[0].message.content; hist.push({ role: 'assistant', content: ans });
         const rc = r.quill_receipt, name = `receipt-${id}-${rc.t}${QA.EXT}`;
-        $('#rp-log').insertAdjacentHTML('beforeend', `<p class="rq">${esc(q)}</p><div class="ra"><p>${esc(ans)}</p><p class="fine mono">signed ${esc(when(rc.t))} · ${esc(rc.key)} · <a class="ul" href="#" data-rc="${esc(name)}">save receipt</a></p></div>`);
+        $('#rp-log').insertAdjacentHTML('beforeend', `<p class="rq">${esc(q)}</p><div class="ra"><p>${esc(ans).replace(/\*\*([^*\n]{1,200})\*\*/g, '<b>$1</b>')}</p><p class="fine mono">signed ${esc(when(rc.t))} · ${esc(rc.key)} · <a class="ul" href="#" data-rc="${esc(name)}">save receipt</a></p></div>`);
         $('#rp-log').lastElementChild.querySelector('[data-rc]').addEventListener('click', (e) => { e.preventDefault(); saveBytes(new TextEncoder().encode(JSON.stringify(rc, null, 2) + '\n'), name, 'application/json'); });
         $('#rp-q').value = ''; st.textContent = '';
       } catch (e) { hist.pop(); st.textContent = e.message; }
@@ -2358,7 +2358,7 @@ $('#rb-issue').addEventListener('click', async () => {
     const h = await sendStep(p, st, '');
     st.textContent = 'On chain. Turning the agent on…';
     let a = null;
-    for (let i = 0; i < 6 && !a; i++) { try { a = await relay.activate(rbMade.id); } catch (e) { if (i === 5) throw e; await new Promise((r) => setTimeout(r, 2500)); } }
+    for (let i = 0; i < 6 && !a; i++) { try { a = await relay.activate(rbMade.id, h); } catch (e) { if (i === 5) throw e; await new Promise((r) => setTimeout(r, 2500)); } }
     st.classList.add('ok'); st.innerHTML = `<b>Agent key ${esc(rbMade.key.id)} is on chain.</b> ${txA(h)}`;
     const chat = `${location.origin}/relay/agent#${rbMade.id}`, api = `${relayBase}/a/${rbMade.id}/v1/chat/completions`;
     $('#rb-links').innerHTML = `${okLi(true, 'Chat page', chat)}${okLi(true, 'API (OpenAI format)', api)}<div class="row wrapr"><a class="btn" href="/relay/agent#${esc(rbMade.id)}">Open the chat page</a><a class="btn ghost" href="/relay/api">How to use the API</a></div>`;

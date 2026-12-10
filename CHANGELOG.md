@@ -9,6 +9,7 @@
 - **Its own Agent Key on chain**: the relay makes the key, your key signs it over in one 0 ETH QuillBook record (prepare, simulate, you sign). The agent answers only once that record is on chain. It expires, and revoking it on the Agent page stops the agent.
 - **Chat page and API**: every agent gets a chat page and an OpenAI-style endpoint. Each answer comes with a receipt signed with ML-DSA-65, which checks out on the Agent page, with `quill receipt verify` and with Quill MCP.
 - **My agents**: pause, resume or delete, signed with your key. **Directory**: every listed live agent.
+- **Relay fixes after the first live run**: the relay keeps a small index of QuillBook records and reads the public RPC at most once every 15 seconds (it answered 429 to the relay's server); an agent goes live from its transaction receipt; agents no longer write a made-up signature line; bold text shows in answers.
 - Honest limits: not private (questions pass through the relay and your AI provider); the relay holds the agent key, sealed, limited, expiring and revocable; a receipt proves who answered, not that it is true. Docs: docs/relay.md.
 
 ## Browser extension 0.31.0 — 2026-12-10
