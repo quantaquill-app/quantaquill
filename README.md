@@ -46,6 +46,15 @@ A notebook, sealed rooms and time capsules with an AI that runs on your own devi
 | Seal lab | Make keys, seal, attack with a wrong key, flip one bit, watch it fail. | `src/tools.js` |
 | Envelope check, passphrase test, live connections, build check, benchmark | Working tools on the Proof and Speed pages. | `src/tools.js` |
 
+
+### Browser extension
+
+`extension/` holds the extension (Manifest V3): `manifest.json`, the right-click menus (`background.js`), the toolbar
+menu (`popup.*`) and `shim.js`, which maps the app's clean paths (/vault) to the extension's files (vault.html).
+`npm run build && npm run ext` builds `dist-ext/` from `dist/`: the same app.js, with share links set to
+quantaquill.com and no service worker. Load `dist-ext/` with "Load unpacked" on the browser's extensions page.
+Wallets don't connect inside extension pages, so on-chain writes are done on quantaquill.com.
+
 ## Built in the open
 
 The live site is built from this repository by GitHub Actions (`.github/workflows/pages.yml`) and published to GitHub Pages. The build is reproducible: `npm ci && npm run build` writes `dist/build.json` with the SHA-256 of every file, and the **Proof** page on the live site hashes the code your browser is running and compares it with that manifest.

@@ -5,7 +5,8 @@
   "scripts": {
     "build": "node build.mjs",
     "test": "node --test tests/*.test.mjs",
-    "e2e": "node e2e.cjs"
+    "e2e": "node e2e.cjs",
+    "ext": "node extension/build.mjs"
   },
   "keywords": [
     "post-quantum",

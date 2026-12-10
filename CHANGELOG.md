@@ -1,5 +1,12 @@
 # Changelog
 
+## Browser extension 0.31.0 — 2026-12-10
+
+- **Quantaquill as a browser extension** (Chromium browsers, Manifest V3). Source in `extension/`; build with `npm run build && npm run ext`, which writes `dist-ext/`.
+- The whole app runs from the extension's own files: Quantum Vault (with Guardians and Quantum Will), Journal, Whisper, Capsule, Keys, Sign, Notary checks, Lookup, Messages, Agent, Safe Check and more. Your key stays in this browser, in the extension's own storage.
+- A toolbar menu opens any tool in a tab. Right-click menus: **Open with Quantaquill** (a sealed envelope or a Quantaquill link), **Save to Quantaquill Journal (encrypted)** and **Look up on Quantaquill**.
+- Honest limits: wallets don't connect inside extension pages, so steps that write to the chain (publish a key, notary and claim records, Will check-ins) say so and point to quantaquill.com. Reading the chain works. Share links point to quantaquill.com.
+
 ## 0.31.0 — 2026-12-10
 
 Quantum Vault: **Quantum Will**.

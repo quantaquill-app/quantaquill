@@ -1,0 +1,22 @@
+{
+  "manifest_version": 3,
+  "name": "Quantaquill",
+  "short_name": "Quantaquill",
+  "version": "0.31.0",
+  "description": "Quantum-safe tools in your browser: Quantum Vault, sealed notes, signatures, lookup and more. Keys stay on this device.",
+  "homepage_url": "https://quantaquill.com",
+  "icons": { "16": "icons/16.png", "32": "icons/32.png", "48": "icons/48.png", "128": "icons/128.png" },
+  "action": { "default_popup": "popup.html", "default_title": "Quantaquill", "default_icon": { "16": "icons/16.png", "32": "icons/32.png" } },
+  "background": { "service_worker": "background.js" },
+  "permissions": ["contextMenus", "storage"],
+  "host_permissions": [
+    "https://rpc.mainnet.chain.robinhood.com/*",
+    "https://ethereum-rpc.publicnode.com/*",
+    "https://base-rpc.publicnode.com/*",
+    "https://arbitrum-one-rpc.publicnode.com/*",
+    "https://optimism-rpc.publicnode.com/*",
+    "https://mempool.space/*",
+    "https://blockstream.info/*"
+  ],
+  "content_security_policy": { "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'" }
+}
