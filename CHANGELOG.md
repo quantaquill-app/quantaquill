@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.31.0 — 2026-12-10
+
+Quantum Vault: **Quantum Will**.
+
+- **Guardians act only after you stop checking in.** When sealing with Vault Guardians, turn on Quantum Will, connect your wallet and pick a limit: 30, 90, 180 or 365 days. The address and the limit are signed into the file, so nobody can change them.
+- **Check in.** A new card on the Vault page sends a check-in from your wallet: a QuillBook record, 0 ETH, only the network fee. Prepared and simulated first, then you sign. "See my last check-in" reads it back from the chain.
+- **Release waits for the limit.** When a guardian opens the file, the page reads the owner's check-ins on Robinhood Chain and shows the last one and the days left. Releasing a share is refused until the owner has gone longer than the limit without a check-in (counted from the newest check-in, or from when the file was sealed).
+- CLI: `quill seal … --guardian … --will 90 --owner 0x…`, `quill will <file.qqf>` for the status, and `quill share` checks the will before releasing. The CLI never sends transactions: check in on the website.
+- Honest limits: the will is a rule that the Quantaquill app and CLI follow, not a lock in the math. Guardians are still people you trust. Files with a will need Quantaquill 0.31 or later.
+
 ## 0.30.0 — 2026-12-09
 
 Quantum Vault upgrade: **Vault Guardians**.

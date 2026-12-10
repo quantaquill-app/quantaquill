@@ -22,7 +22,7 @@ import * as ST from '../src/status.js';
 import * as QA from '../src/agent.js';
 import { serveStdio } from '../src/mcp.js';
 
-export const VERSION = '0.30.0';
+export const VERSION = '0.31.0';
 const KEYFILE = process.env.QUILL_KEY || path.join(os.homedir(), '.quantaquill', 'key.json');
 const out = (s = '') => process.stdout.write(s + '\n');
 const fail = (s) => { process.stderr.write('quill: ' + s + '\n'); process.exit(1); };
@@ -43,6 +43,10 @@ const HELP = `Quantaquill CLI ${VERSION}: quantum-safe tools from your terminal.
                                    open a sealed file with your key, or with guardian shares
   quill seal … --guardian <0x…|card> (2 or more) [--need N]
                                    Vault Guardians: also opens with N of those guardians' shares
+  quill seal … --guardian … --will <days> --owner <0x…>
+                                   Quantum Will: guardians may release only after <owner> goes
+                                   <days> without a check-in (check in at quantaquill.com/vault)
+  quill will <file.qqf>            Quantum Will status: the owner's last check-in, days left
   quill share <file.qqf> --to <0x…|card>
                                    as a guardian, release your share to one person (.qqg)
   quill hash <file>                SHA-256, as used by the Notary
@@ -128,7 +132,7 @@ function opts(args) {
   const o = { _: [], to: [], guardian: [], share: [], source: [] };
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
-    if (a === '--to') o.to.push(args[++i]); else if (a === '--guardian') o.guardian.push(args[++i]); else if (a === '--need') o.need = +args[++i]; else if (a === '--share') o.share.push(args[++i]); else if (a === '--out') o.out = args[++i]; else if (a === '--sent') o.sent = true; else if (a === '--by') o.by = true; else if (a === '--sign') o.sign = true;
+    if (a === '--to') o.to.push(args[++i]); else if (a === '--guardian') o.guardian.push(args[++i]); else if (a === '--need') o.need = +args[++i]; else if (a === '--will') o.will = +args[++i]; else if (a === '--owner') o.owner = args[++i]; else if (a === '--share') o.share.push(args[++i]); else if (a === '--out') o.out = args[++i]; else if (a === '--sent') o.sent = true; else if (a === '--by') o.by = true; else if (a === '--sign') o.sign = true;
     else if (a === '--project') o.project = args[++i]; else if (a === '--version') o.ver = args[++i]; else if (a === '--key') o.key = args[++i];
     else if (a === '--sums') o.sums = args[++i]; else if (a === '--chain') o.chain = true; else if (a === '--hash-only') o.hashOnly = true;
     else if (a === '--agent') o.agent = args[++i]; else if (a === '--in') o.in = args[++i]; else if (a === '--hash') o.hash = true; else if (a === '--no-text') o.noText = true; else if (a === '--source') o.source.push(args[++i]); else if (a === '--agent-key') o.agentKey = args[++i]; else o._.push(a);
@@ -221,9 +225,10 @@ export async function main(argv) {
       const files = fl.map((f) => ({ name: path.basename(f), bytes: read(f) }));
       let guardians = null;
       if (o.guardian.length) { const gs = []; for (const x of o.guardian) gs.push(await recipient(x)); guardians = { need: o.need || 2, keys: gs }; }
+      if (o.will !== undefined || o.owner) { if (!guardians) fail('Quantum Will needs guardians: add --guardian (2 or more).'); if (!o.owner || !B.isAddr(o.owner)) fail('Quantum Will: add --owner <your 0x address>, the wallet you will check in from.'); guardians.will = { addr: o.owner, days: o.will || 90 }; }
       let sealed; try { sealed = F.sealFiles(me, [...rs, { kemPk: me.kemPk }], files, { name: `${files.length} files`, hash: true, guardians }); } catch (e) { fail(e.message); }
       const dest = o.out || (files.length > 1 ? `${files.length}-files.zip` : fl[0]) + F.EXT;
-      out(`Sealed ${files.length > 1 ? files.length + ' files ' : ''}for ${rs.length ? rs.length + ' key' + (rs.length > 1 ? 's' : '') + ' and ' : ''}you${guardians ? `, with Vault Guardians: ${guardians.need} of ${guardians.keys.length}` : ''}\n→ ${writeNew(dest, sealed)}`); return;
+      out(`Sealed ${files.length > 1 ? files.length + ' files ' : ''}for ${rs.length ? rs.length + ' key' + (rs.length > 1 ? 's' : '') + ' and ' : ''}you${guardians ? `, with Vault Guardians: ${guardians.need} of ${guardians.keys.length}${guardians.will ? `, Quantum Will: ${guardians.will.days} days without a check-in from ${guardians.will.addr}` : ''}` : ''}\n→ ${writeNew(dest, sealed)}`); return;
     }
     case 'open': {
       const f = o._[0], me = await loadKey();
@@ -234,9 +239,17 @@ export async function main(argv) {
     case 'share': {
       const f = o._[0]; if (!f || o.to.length !== 1) fail('quill share <file.qqf> --to <0x…|card>   (one person)');
       const to = await recipient(o.to[0]), me = await loadKey();
-      let r; try { r = F.releaseShare(me, read(f), to); } catch (e) { fail(e.message); }
+      const info = F.inspectFile(read(f)); let will = null;
+      if (info.guard?.will) { try { will = F.willStatus(info, await B.lastCheckin(info.guard.will.a)); } catch (e) { fail('Could not read the owner\'s check-ins: ' + e.message); } }
+      let r; try { r = F.releaseShare(me, read(f), to, { will }); } catch (e) { fail(e.message); }
       const dest = o.out || `${f.replace(/\.qqf$/i, '')}.share-${r.index + 1}${F.GEXT}`;
       out(`Guardian ${r.index + 1} of ${r.info.guard.n}: share released, sealed to ${to.id}\n→ ${writeNew(dest, new TextEncoder().encode(r.text))}`); return;
+    }
+    case 'will': {
+      const f = o._[0]; let info; try { info = F.inspectFile(read(f)); } catch (e) { fail(e.message); }
+      if (!info.guard?.will) fail('This sealed file has no Quantum Will.');
+      let w; try { w = F.willStatus(info, await B.lastCheckin(info.guard.will.a)); } catch (e) { fail('Could not read the owner\'s check-ins: ' + e.message); }
+      out(`Quantum Will · file ${info.fileId} · guardians ${info.guard.k} of ${info.guard.n}${info.signed ? '' : ' · ✗ SIGNATURE DOES NOT CHECK OUT'}\nowner ${w.addr} · limit ${w.days} days\n${w.checkedIn ? `last check-in ${when(w.lastTime)}` : `no check-in since it was sealed ${when(w.from)}`}\n${w.quietDays} of ${w.days} days without a check-in · ${w.due ? 'guardians may release now' : `guardians can release in ${w.leftDays} day${w.leftDays === 1 ? '' : 's'}`}`); return;
     }
     case 'hash': return out(sha256(read(o._[0])));
     case 'lookup': {

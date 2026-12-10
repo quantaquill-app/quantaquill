@@ -52,6 +52,7 @@ export function sealFile(me, recipients, bytes, { name, type, hash = false, file
   if (hash) head.slh = b64u(me.hashPk);
   if (files > 1) head.files = files;
   if (guardians) head.g = { k: guardians.need, n: guardians.keys.length, ids: guardians.keys.map((g) => kemId(g.kemPk)), id: b64u(rand(16)) };
+  if (guardians?.will) head.g.will = { a: guardians.will.addr.trim().toLowerCase(), d: guardians.will.days };
   const header = te.encode(JSON.stringify(head));
   const cek = rand(32);
   const slots = recipients.map((r) => {
@@ -83,7 +84,7 @@ export function inspectFile(b) {
   const header = b.subarray(8, 8 + hl);
   let meta; try { meta = JSON.parse(td.decode(header)); } catch { throw new Error('This sealed file is damaged.'); }
   const g = meta.g;
-  if (g !== undefined && (!g || !Number.isInteger(g.k) || !Number.isInteger(g.n) || g.n < 2 || g.n > MAX_GUARDIANS || g.k < 2 || g.k > g.n || !Array.isArray(g.ids) || g.ids.length !== g.n || typeof g.id !== 'string')) throw new Error('This sealed file is damaged.');
+  if (g !== undefined && (!g || !Number.isInteger(g.k) || !Number.isInteger(g.n) || g.n < 2 || g.n > MAX_GUARDIANS || g.k < 2 || g.k > g.n || !Array.isArray(g.ids) || g.ids.length !== g.n || typeof g.id !== 'string' || (g.will !== undefined && !okWill(g.will)))) throw new Error('This sealed file is damaged.');
   if ((meta.v !== 1 && meta.v !== 2) || (meta.v === 2 && typeof meta.slh !== 'string') || !Number.isInteger(meta.n) || meta.n < (g ? 0 : 1) || !Number.isInteger(meta.size) || meta.size < 0 || meta.chunk !== CHUNK) throw new Error('This sealed file is damaged.');
   const start = 8 + hl, nc = count(meta.size);
   const bodyLen = nc * (NONCE + TAG) + meta.size;
@@ -218,6 +219,25 @@ function checkGuardians(g) {
   if (n > MAX_GUARDIANS) throw new Error(`Up to ${MAX_GUARDIANS} guardians.`);
   if (new Set(g.keys.map((k) => kemId(k.kemPk))).size !== n) throw new Error('The same guardian key is picked twice.');
   if (!Number.isInteger(g.need) || g.need < 2 || g.need > n) throw new Error(`Guardians needed must be from 2 to ${n}.`);
+  if (g.will) {
+    if (!/^0x[0-9a-fA-F]{40}$/.test(String(g.will.addr || '').trim())) throw new Error('Quantum Will needs your 0x address: connect your wallet.');
+    if (!Number.isInteger(g.will.days) || g.will.days < WILL_MIN || g.will.days > WILL_MAX) throw new Error(`Quantum Will: pick from ${WILL_MIN} to ${WILL_MAX} days.`);
+  }
+}
+
+// ---------- 0.31: Quantum Will ----------
+// A guardian file can carry a will: the owner's 0x address and a number of days. The owner checks in now and then
+// with a QuillBook record from that address. Guardians can release their shares only once the owner has gone that
+// many days without a check-in (counted from the newest check-in, or from the time the file was sealed). The rule is
+// in the signed header, so nobody can change it, and the Quantaquill app and CLI refuse to release a share early.
+// It does not lock the share with math: guardians are still people you trust, and the will says when they may act.
+export const WILL_MIN = 7, WILL_MAX = 3650, DAY = 86400000;
+const okWill = (w) => !!w && /^0x[0-9a-f]{40}$/.test(w.a) && Number.isInteger(w.d) && w.d >= WILL_MIN && w.d <= WILL_MAX;
+// e: inspectFile result. last: the owner's newest check-in ({ time } in ms) or null. Returns null if no will.
+export function willStatus(e, last, now = Date.now()) {
+  const w = e?.guard?.will; if (!w) return null;
+  const from = Math.max(e.meta.t || 0, last?.time || 0), dueAt = from + w.d * DAY, quiet = Math.max(0, now - from);
+  return { addr: w.a, days: w.d, from, checkedIn: !!(last && last.time >= (e.meta.t || 0)), lastTime: last?.time || null, quietDays: Math.floor(quiet / DAY), dueAt, due: now >= dueAt, leftDays: Math.max(0, Math.ceil((dueAt - now) / DAY)), file: e.fileId };
 }
 // GF(256) with the AES polynomial
 const EXP = new Uint8Array(512), LOG = new Uint8Array(256);
@@ -257,8 +277,13 @@ export function guardianShare(me, b) {
   throw new Error('You are not a guardian of this file.');
 }
 // Release that share to one person, sealed to their key and signed by the guardian. Text, saved as .qqg.
-export function releaseShare(me, b, to) {
+// A file with a will needs its status (willStatus, from the owner's check-ins on chain): before it is due, no release.
+export function releaseShare(me, b, to, { will = null } = {}) {
   const { share, index, info } = guardianShare(me, b);
+  if (info.guard.will) {
+    if (!will || will.file !== info.fileId || will.addr !== info.guard.will.a) { const err = new Error('This file has a Quantum Will: check the owner\'s check-ins on chain before releasing.'); err.code = 'will'; throw err; }
+    if (!will.due) { const err = new Error(`Quantum Will: the owner has gone ${will.quietDays} of ${will.days} days without a check-in. Guardians can release in ${will.leftDays} day${will.leftDays === 1 ? '' : 's'}.`); err.code = 'will'; err.will = will; throw err; }
+  }
   return { text: C.seal(me, [{ kemPk: to.kemPk }], { k: 'qqg1', file: info.fileId, share: b64u(share) }, { kind: 'guardian-share', file: info.fileId, g: index + 1 }), index, info };
 }
 // The person opening the file reads a release made for them.

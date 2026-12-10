@@ -19,7 +19,7 @@ A notebook, sealed rooms and time capsules with an AI that runs on your own devi
 | Sealed tips | Send QUILL with a sealed note. The transfer is simulated, then signed in your wallet; the note and the transaction proof are sealed to your contact, and opening it checks the transfer on chain. | `src/tips.js`, `src/app.js` |
 | ZK holder pass | Prove you hold 1,000,000 QUILL without revealing your wallet (Groth16, Poseidon Merkle tree of registered holders rebuilt from chain data). | `src/pass.js`, `circuits/quillpass.circom`, `zk/` |
 | Post-quantum tools | Check whether a wallet's public key is revealed on chain; link a wallet to your ML-DSA-65 key with an on-chain claim (`QQC1` record). | `src/quantum.js` |
-| Quantum Vault | Seal any file, or many files at once (up to 200 MB in total), to your key, your contacts' keys or any 0x address that published its key in QuillBook. Photos, PDFs and text can be viewed in the page after opening (0.29). Vault Guardians (0.30): a file can also open only with k of n guardian shares. Signed with ML-DSA-65 and, by default, the hash-based SLH-DSA (FIPS 205). Saved as a `.qqf` file you keep anywhere; opening it checks the ML-DSA-65 signature first. Nothing is uploaded. | `src/files.js`, `src/app.js` |
+| Quantum Vault | Seal any file, or many files at once (up to 200 MB in total), to your key, your contacts' keys or any 0x address that published its key in QuillBook. Photos, PDFs and text can be viewed in the page after opening (0.29). Vault Guardians (0.30): a file can also open only with k of n guardian shares. Quantum Will (0.31): guardians may release only after the owner goes a set number of days without a check-in on chain. Signed with ML-DSA-65 and, by default, the hash-based SLH-DSA (FIPS 205). Saved as a `.qqf` file you keep anywhere; opening it checks the ML-DSA-65 signature first. Nothing is uploaded. | `src/files.js`, `src/app.js` |
 | Quantum Safe Check | Paste up to 10 addresses (0x or Bitcoin) and see if each wallet's public key is already on chain: Ethereum, Base, Arbitrum, Optimism, Robinhood Chain and Bitcoin. Read-only, with the reason per chain and what to do. Since 0.10, **Quantum Value at Risk**: the native ETH and BTC behind exposed vs hidden keys, and what to move first. Since 0.11, **Move to a fresh address**: the fresh address is checked on all five chains, the ETH transfer is simulated, and you sign in your own wallet (Bitcoin: a guide and a check of the new address). | `src/safecheck.js`, `src/move.js`, `src/app.js` |
 | Quantum Signer | Sign any file without encrypting it, with ML-DSA-65 and SLH-DSA. You get a `.qqs` file (about 25 KB) to send with the original. Anyone can check it on the Sign page with no key: both signatures, the file hash and the signer's fingerprint. | `src/sign.js`, `src/app.js` |
 | Notary | Hash a file in the browser and record only its SHA-256 on Robinhood Chain (since 0.12 a 0 ETH QuillBook `Note` record of kind `QQN1`; before, a transaction to yourself). Check any file later with the file and the transaction hash. | `src/notary.js`, `src/app.js` |
@@ -102,6 +102,14 @@ any k of which rebuild it. After the direct slots come n guardian slots: X-Wing 
 data. A guardian releases a share as an ordinary signed envelope sealed to one person (`.qqg`, payload
 `{ k: "qqg1", file, share }`, where `file` is the first 16 hex of SHA3-256(header)). Fewer than k shares say
 nothing about the file key.
+
+Quantum Will (0.31+): `g` can also hold `"will": { a, d }`, the owner's 0x address and a number of days (7 to 3650).
+A check-in is a QuillBook `note(kind, hash)` from that address with kind `"QQH1"` and hash
+SHA3-256("quantaquill.will.checkin\n" + address in lower case). A guardian may release a share once the owner has
+gone `d` days without a check-in, counted from the newest check-in or, if there is none after it, from the time in
+the header. The rule sits in the signed header; the app and CLI read the check-ins from Robinhood Chain and refuse
+to release earlier. It is a rule the guardians' software follows, not a lock in the math: guardians are still
+people you trust.
 
 Signatures (`.qqs`, Quantum Signer, 0.8+):
 

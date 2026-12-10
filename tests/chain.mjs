@@ -5,7 +5,7 @@ import { keccak_256 } from '@noble/hashes/sha3.js';
 const pad = (h) => h.replace(/^0x/, '').toLowerCase().padStart(64, '0');
 const hx = (b) => Buffer.from(b).toString('hex');
 const sel = (s) => hx(keccak_256(new TextEncoder().encode(s))).slice(0, 8);
-const keySel = sel('publishKey(bytes)'), sendSel = sel('send(address,bytes)');
+const keySel = sel('publishKey(bytes)'), sendSel = sel('send(address,bytes)'), noteSel = sel('note(bytes4,bytes32)');
 // fake chain: decodes calls to QuillBook into the events the contract emits, enforcing MAX_KEY like the contract
 export function chain({ t0 = 1765000000 } = {}) {
   const logs = []; let head = B.START + 10, n = 0;
@@ -14,6 +14,7 @@ export function chain({ t0 = 1765000000 } = {}) {
   function mine(tx) {
     const hash = '0x' + pad((++n).toString(16)), block = '0x' + (++head).toString(16), d = tx.data.slice(10), s = tx.data.slice(2, 10), from = tx.from.toLowerCase();
     if (s === keySel) { const b = abiBytes(d, 0); if (b.length / 2 > B.MAX_KEY) throw new Error('size'); logs.push({ topics: [B.TOPIC.key, '0x' + pad(from)], data: '0x' + pad('20') + enc(b) }); }
+    else if (s === noteSel) logs.push({ topics: [B.TOPIC.note, '0x' + pad(from), '0x' + d.slice(0, 64), '0x' + d.slice(64, 128)], data: '0x' });
     else if (s === sendSel) logs.push({ topics: [B.TOPIC.message, '0x' + d.slice(0, 64), '0x' + pad(from)], data: '0x' + pad('20') + enc(abiBytes(d, 64)) });
     Object.assign(logs[logs.length - 1], { address: B.BOOK, blockNumber: block, logIndex: '0x0', transactionHash: hash, removed: false });
     return hash;

@@ -821,3 +821,4 @@ body.map-open{overflow:hidden}
 .vgo h4{font:600 17px Schibsted,sans-serif;margin:4px 0 6px}
 #vg-rel{margin-bottom:16px;padding-bottom:14px;border-bottom:1px solid rgba(243,238,229,.1)}
 .lnk{background:none;border:0;padding:0;color:inherit;font:inherit;text-decoration:underline;cursor:pointer}
+#vg-box label.vhash:has(#vw-on){margin-top:16px}

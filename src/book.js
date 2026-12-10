@@ -21,7 +21,7 @@ export const SALT = '0x6ca22bc7e6d66602fe415b8a63d192ae08bbed4e5f72bea92eebf9bb6
 export const START = 131_500_000; // no QuillBook record can be older than this block
 const SPAN = 9_900_000; // the public RPC allows 10,000,000 blocks per eth_getLogs call
 
-export const KIND = { notary: '51514e31', claim: '51514331' }; // "QQN1", "QQC1"
+export const KIND = { notary: '51514e31', claim: '51514331', checkin: '51514831' }; // "QQN1", "QQC1", "QQH1" (0.31 Quantum Will check-in)
 const te = new TextEncoder();
 const hx = (b) => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
 const unhx = (s) => { s = s.replace(/^0x/, ''); const o = new Uint8Array(s.length / 2); for (let i = 0; i < o.length; i++) o[i] = parseInt(s.slice(i * 2, i * 2 + 2), 16); return o; };
@@ -342,7 +342,7 @@ export async function times(list, f) {
 }
 export const base = (l, t) => ({ block: parseInt(l.blockNumber, 16), time: t[l.blockNumber], tx: l.transactionHash });
 export const addrOf = (topic) => '0x' + topic.slice(-40);
-export const kindName = (k) => (k === KIND.notary ? 'notary' : k === KIND.claim ? 'claim' : 'other');
+export const kindName = (k) => (k === KIND.notary ? 'notary' : k === KIND.claim ? 'claim' : k === KIND.checkin ? 'checkin' : 'other');
 const parseNote = (l, t) => ({ ...base(l, t), type: 'note', by: addrOf(l.topics[1]), kind: l.topics[2].slice(2, 10), name: kindName(l.topics[2].slice(2, 10)), hash: l.topics[3].slice(2) });
 
 // The key history of an address, and its current key: the newest key card whose proof checks out. A current key
@@ -364,6 +364,19 @@ export async function sealKeyOf(addr, f = fetch) {
   if (!k) throw new Error('This address has not published a Quantaquill key yet, so nothing can be sealed to it. Ask them to publish their key on the Messages page.');
   if (k.revoked) throw new Error('This address revoked its key, so nothing will be sealed to it. Ask them to publish a new one.');
   return { ...k, addr: a };
+}
+
+// 0.31 Quantum Will: a check-in is a Note of kind "QQH1" from the owner's address, with a fixed hash per address.
+export const checkinHash = (addr) => hx(sha3_256(te.encode('quantaquill.will.checkin\n' + String(addr).trim().toLowerCase())));
+export const callCheckin = (addr) => callNote(KIND.checkin, checkinHash(addr));
+// The newest check-in of an address ({ time, block, tx, count }), or null.
+export async function lastCheckin(addr, f = fetch) {
+  const a = String(addr).trim().toLowerCase();
+  if (!isAddr(a)) throw new Error('Enter a full 0x address (42 characters).');
+  const ls = (await logs([TOPIC.note, topicAddr(a), '0x' + KIND.checkin.padEnd(64, '0')], f)).filter((l) => l.topics[3]?.slice(2) === checkinHash(a));
+  if (!ls.length) return null;
+  const l = ls[ls.length - 1], t = await times([l], f);
+  return { ...base(l, t), count: ls.length };
 }
 
 // ---------- Quantum Lookup ----------

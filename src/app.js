@@ -908,7 +908,7 @@ let bookLive = null;
 async function bookCheck() { if (bookLive !== true) bookLive = await B.deployed().catch(() => null); $('#lk-deploy').classList.toggle('hide', bookLive !== false); return bookLive; }
 function renderLookup() { bookCheck(); setTimeout(() => $('#lk-in').focus({ preventScroll: true }), 50); }
 const txA = (h) => `<a class="ul" href="${esc(B.txLink(h))}" target="_blank" rel="noopener">transaction</a>`;
-const kindLabel = (n) => ({ notary: 'Notary', claim: 'Claim' }[n.name] || 'Record ' + n.kind);
+const kindLabel = (n) => ({ notary: 'Notary', claim: 'Claim', checkin: 'Will check-in' }[n.name] || 'Record ' + n.kind);
 const noteLi = (n, who) => `<li><span class="grow"><b>${kindLabel(n)}</b> · <span class="mono">${esc(n.hash.slice(0, 16))}…${esc(n.hash.slice(-6))}</span>${who ? ` · by <span class="mono">${esc(B.short(n.by))}</span>` : ''}${n.legacy ? ' · before 0.12' : ''}<br><span class="mono">${esc(when(n.time))} · block ${nf(n.block)}</span></span>${txA(n.tx)}</li>`;
 const linkLabel = { first: 'first key', linked: '✓ signed over by the key before it', wallet: 'published by the wallet only, not signed over', same: 'published again' };
 const linkHow = (x) => x.links?.dsa && x.links?.slh ? ' (ML-DSA and its backup key)' : x.links?.slh ? ' (by its backup key, SLH-DSA)' : '';
@@ -1830,7 +1830,7 @@ $('#vt-file').addEventListener('change', async (e) => {
       + '<p class="fine">That key is gone now. To keep files, create your own key and seal them to it below.</p>';
   } catch (err) { out.innerHTML = okLi(false, err.message); }
 });
-let vsFiles = [], vsAddrs = [], vgAddrs = [];
+let vsFiles = [], vsAddrs = [], vgAddrs = [], vwAddr = null;
 // 0.30 Vault Guardians: who they are and how many are needed
 function renderGuardians() {
   const box = $('#vg-list'), keep = new Set($$('#vg-list input:checked').map((i) => i.value)), need = +$('#vg-need').value || 2;
@@ -1845,6 +1845,32 @@ function vgNeed(want) {
 }
 $('#vg-on').addEventListener('change', (e) => { $('#vg-box').classList.toggle('hide', !e.target.checked); renderGuardians(); });
 $('#vg-list').addEventListener('change', () => vgNeed());
+// 0.31 Quantum Will: the owner's address comes from the wallet
+$('#vw-on').addEventListener('change', async (e) => {
+  const box = $('#vw-box'), st = $('#vw-addr'); box.classList.toggle('hide', !e.target.checked); if (!e.target.checked) return;
+  st.textContent = 'Connecting your wallet: the will is tied to your address…';
+  try { vwAddr = await B.account(); st.textContent = `Your address: ${B.short(vwAddr)}. Check in from this wallet.`; }
+  catch (err) { e.target.checked = false; box.classList.add('hide'); st.textContent = ''; toast(err.message || 'Cancelled.'); }
+});
+async function willOf(e) { return F.willStatus(e, await B.lastCheckin(e.guard.will.a)); }
+const willText = (w) => `Quantum Will · owner ${B.short(w.addr)} · ${w.checkedIn ? `last check-in ${when(w.lastTime)}` : `no check-in since it was sealed ${when(w.from)}`} · ${w.quietDays} of ${w.days} days quiet · ${w.due ? 'guardians may release now' : `guardians can release in ${w.leftDays} day${w.leftDays === 1 ? '' : 's'}`}`;
+$('#vw-check').addEventListener('click', async () => {
+  const b = $('#vw-check'), st = $('#vw-st'); b.disabled = true;
+  try {
+    st.textContent = 'Connecting your wallet…'; const from = await B.account();
+    st.textContent = 'Preparing and simulating the check-in…';
+    const p = await B.prepare(B.callCheckin(from), { from });
+    const h = await sendStep(p, st, 'Check-in.');
+    const l = await B.lastCheckin(from);
+    st.textContent = `✓ Checked in from ${B.short(from)}${l ? ` · ${when(l.time)} · block ${nf(l.block)} · ${l.count} check-in${l.count > 1 ? 's' : ''} in all` : ''} · tx ${h.slice(0, 10)}…`;
+  } catch (e) { st.textContent = e.message || 'Cancelled.'; }
+  b.disabled = false;
+});
+$('#vw-see').addEventListener('click', async () => {
+  const st = $('#vw-st');
+  try { st.textContent = 'Reading QuillBook…'; const from = await B.account(), l = await B.lastCheckin(from); st.textContent = l ? `${B.short(from)} · last check-in ${when(l.time)} · block ${nf(l.block)} · ${l.count} in all` : `${B.short(from)} has not checked in yet.`; }
+  catch (e) { st.textContent = e.message || 'Cancelled.'; }
+});
 async function vgFind() {
   const v = $('#vg-addr').value.trim(), st = $('#vg-ast'), btn = $('#vg-find');
   if (!v) return; if (vgAddrs.some((k) => k.addr === v.toLowerCase())) { st.textContent = 'Already added.'; return; }
@@ -1897,7 +1923,9 @@ $('#vs-go').addEventListener('click', async () => {
   const gkeys = [...data.contacts.filter((c) => gids.includes(c.id)).map(recipient), ...vgAddrs.filter((k) => gids.includes('a:' + k.addr))];
   if (gOn && gkeys.length < 2) return toast('Pick at least 2 guardians.');
   if (!ids.length && !gOn) return toast('Pick at least one key: yours, a contact’s or an address.');
-  const guardians = gOn ? { need: +$('#vg-need').value, keys: gkeys } : null;
+  const wOn = gOn && $('#vw-on').checked;
+  if (wOn && !vwAddr) return toast('Quantum Will: connect your wallet first.');
+  const guardians = gOn ? { need: +$('#vg-need').value, keys: gkeys, ...(wOn ? { will: { addr: vwAddr, days: +$('#vw-days').value } } : {}) } : null;
   const people = data.contacts.filter((c) => ids.includes(c.id)), addrs = vsAddrs.filter((k) => ids.includes('a:' + k.addr));
   const rec = [...(ids.includes('me') ? [me] : []), ...people.map(recipient), ...addrs];
   b.disabled = true; st.textContent = 'Sealing on this device…'; await tick();
@@ -1907,9 +1935,9 @@ $('#vs-go').addEventListener('click', async () => {
     const base = files.length === 1 ? F.safeName(files[0].name) : F.safeName(vsFolder() || `${files.length} files`).replace(/\.zip$/i, '') + '.zip';
     const name = base + F.EXT, size = files.reduce((n, f) => n + f.bytes.length, 0);
     saveBytes(sealed, name, 'application/octet-stream');
-    (data.vault ||= []).push({ name: base, size, files: files.length > 1 ? files.length : undefined, guard: guardians ? `${guardians.need} of ${guardians.keys.length}` : undefined, to: [...(ids.includes('me') ? ['me'] : []), ...people.map((c) => c.name), ...addrs.map((k) => B.short(k.addr))].join(', ') || 'guardians only', t: Date.now(), hash: F.fileHash(sealed) });
+    (data.vault ||= []).push({ name: base, size, files: files.length > 1 ? files.length : undefined, guard: guardians ? `${guardians.need} of ${guardians.keys.length}${guardians.will ? ` · will ${guardians.will.days} days` : ''}` : undefined, to: [...(ids.includes('me') ? ['me'] : []), ...people.map((c) => c.name), ...addrs.map((k) => B.short(k.addr))].join(', ') || 'guardians only', t: Date.now(), hash: F.fileHash(sealed) });
     await save(); renderVault();
-    st.textContent = `Saved ${name} (${kb(sealed.length)}${files.length > 1 ? `, ${files.length} files inside` : ''}). Keep it anywhere. ${guardians ? `It opens ${rec.length ? 'with your key, or ' : ''}with ${guardians.need} of ${guardians.keys.length} guardian shares.` : 'Only the keys you picked can open it.'}`;
+    st.textContent = `Saved ${name} (${kb(sealed.length)}${files.length > 1 ? `, ${files.length} files inside` : ''}). Keep it anywhere. ${guardians ? `It opens ${rec.length ? 'with your key, or ' : ''}with ${guardians.need} of ${guardians.keys.length} guardian shares${guardians.will ? `, after ${guardians.will.days} days without a check-in from ${B.short(guardians.will.addr)}` : ''}.` : 'Only the keys you picked can open it.'}`;
   } catch (err) { st.textContent = err.message; }
   b.disabled = false;
 });
@@ -1979,6 +2007,8 @@ $('#vo-file').addEventListener('change', async (e) => {
       voBytes = bytes; vgInfo = err.info;
       out.innerHTML = voHead + okLi(null, `Vault Guardians · needs ${vgInfo.guard.k} of ${vgInfo.guard.n} shares`, `${what} · file ${vgInfo.fileId}${err.guardian >= 0 ? ` · you are guardian ${err.guardian + 1}` : ''}`);
       $('#vg-rel').classList.toggle('hide', err.guardian < 0); $('#vg-open').classList.remove('hide');
+      $('#vg-will').textContent = '';
+      if (vgInfo.guard.will) { const wl = $('#vg-rst'); wl.textContent = 'Reading the owner’s check-ins…'; willOf(vgInfo).then((w) => { $('#vg-will').textContent = willText(w); wl.textContent = ''; }, (x) => { wl.textContent = x.message; }); }
     }
   } catch (err) { out.innerHTML = okLi(false, err.message); }
 });
@@ -1990,7 +2020,8 @@ async function vgRelease(toSelf) {
   st.textContent = toSelf ? 'Releasing to you…' : 'Reading their key from QuillBook…';
   try {
     const to = toSelf ? me : await B.sealKeyOf(v);
-    let r = null, err = null; for (const k of MS.myKeys(me)) { try { r = F.releaseShare(k, voBytes, to); break; } catch (e) { err = e; if (!/not a guardian/.test(e.message)) throw e; } }
+    let will = null; if (vgInfo.guard.will) { st.textContent = 'Reading the owner’s check-ins on chain…'; will = await willOf(vgInfo); $('#vg-will').textContent = willText(will); }
+    let r = null, err = null; for (const k of MS.myKeys(me)) { try { r = F.releaseShare(k, voBytes, to, { will }); break; } catch (e) { err = e; if (!/not a guardian/.test(e.message)) throw e; } }
     if (!r) throw err;
     const name = `${F.safeName(vgInfo.meta.name)}.share-${r.index + 1}${F.GEXT}`;
     saveBytes(new TextEncoder().encode(r.text), name, 'text/plain');
