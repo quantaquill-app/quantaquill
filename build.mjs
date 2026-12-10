@@ -23,7 +23,9 @@ fs.mkdirSync(out + '/zk', { recursive: true });
 fs.copyFileSync('node_modules/snarkjs/build/snarkjs.min.js', out + '/zk/snarkjs.min.js');
 for (const f of ['quillpass.wasm', 'quillpass.zkey', 'quillpass.vkey.json']) fs.copyFileSync('zk/' + f, out + '/zk/' + f);
 // Clean URLs: every page path serves the same app (quantaquill.com/notebook, /ai, ...).
-for (const r of ['ai', 'notebook', 'rooms', 'capsule', 'keys', 'how', 'security', 'faq', 'bench', 'holders', 'notary', 'quantum', 'vault', 'sign', 'check', 'lookup', 'agent', 'messages', 'cli', 'status']) fs.writeFileSync(out + '/' + r + '.html', html);
+for (const r of ['ai', 'notebook', 'rooms', 'capsule', 'keys', 'how', 'security', 'faq', 'bench', 'holders', 'notary', 'quantum', 'vault', 'sign', 'check', 'lookup', 'agent', 'messages', 'cli', 'status', 'relay']) fs.writeFileSync(out + '/' + r + '.html', html);
+fs.mkdirSync(out + '/relay', { recursive: true });
+for (const r of ['index', 'build', 'agents', 'directory', 'api', 'agent']) fs.writeFileSync(out + '/relay/' + r + '.html', html);
 fs.writeFileSync(out + '/404.html', html);
 // Build manifest: SHA-256 of every shipped file, so anyone can rebuild from source and compare.
 import crypto from 'crypto';

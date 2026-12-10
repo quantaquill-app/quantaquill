@@ -23,6 +23,7 @@ import * as TS from './timeseal.js';
 import * as SE from './security.js';
 import * as ST from './status.js';
 import * as QA from './agent.js';
+import * as RL from './relay.js';
 import { BYTECODE as BOOK_CODE } from './quillbook.js';
 
 const $ = (s) => document.querySelector(s);
@@ -100,6 +101,7 @@ function route() {
   if (h.startsWith('#c=')) { $('#c-card').value = h.slice(3); toast('Key card ready to add. Give it a name.'); pending = null; return show('keys'); }
   let v = (location.pathname.match(/^\/(\w+)/) || [])[1] || 'home';
   if (v === 'roadmap') v = 'bench';
+  if (v === 'relay') v = { build: 'relay-build', agents: 'relay-agents', directory: 'relay-dir', api: 'relay-api', agent: 'relay-agent' }[location.pathname.split('/')[2]] || 'relay';
   const toHold = v === 'holders'; if (toHold) v = 'keys';
   if (v === 'keys' && h.startsWith('#pass=')) { $('#zk-in').value = location.href; setTimeout(() => { $('#zk-ver').scrollIntoView({ block: 'center' }); $('#zk-check').click(); }, 120); }
   if (v === 'quantum' && h.startsWith('#claim=')) { $('#qv-in').value = location.href; setTimeout(() => { $('#qv-card').scrollIntoView({ block: 'center' }); $('#qv-go').click(); }, 120); }
@@ -130,6 +132,7 @@ function show(v, after) {
   if (v === 'lookup') renderLookup();
   if (v === 'status') renderStatus(); else stopStatus();
   if (me && v === 'messages') renderMessages();
+  if (v.startsWith('relay')) renderRelay(v);
   if (v === 'check') setTimeout(() => $('#qs-in').focus({ preventScroll: true }), 50);
   if (after) after();
   decView(view);
@@ -2259,6 +2262,126 @@ M.lattice($('#threads'), { dims: [34, 9, 7], signals: 170, wide: true, fill: 1.1
 setPipe = M.pipeline($('#pipe'));
 live(); laneFill();
 M.marquee($('#mq'), C.hex(C.inspect(C.seal(demoA, [demoB], { text: 'marquee' })).slots[0]));
+
+// ---------------- Quantum Relay (0.32): build an agent on Quill ----------------
+const relayBase = RL.RELAY;
+const relay = RL.client(relayBase);
+let relayUp = null;
+async function relayLive() {
+  if (relayUp === null) relayUp = relay.health().then(() => true, () => false);
+  const up = await relayUp;
+  $$('[data-rlive]').forEach((x) => { x.textContent = up ? 'relay live' : 'preview · not live yet'; x.classList.toggle('on', up); });
+  return up;
+}
+$('#rb-tools').innerHTML = RL.TOOLS.map((t) => `<label class="vto"><input type="checkbox" value="${t}"${['quill_lookup', 'quill_key'].includes(t) ? ' checked' : ''}> <span class="mono">${t.replace('quill_', '')}</span></label>`).join('');
+function renderRelay(v) {
+  $$('[data-rtab]').forEach((a) => a.classList.toggle('on', a.dataset.rtab === v || (v === 'relay-agent' && a.dataset.rtab === 'relay-dir')));
+  relayLive();
+  if (v === 'relay-dir') relayDir();
+  if (v === 'relay-agent') relayPage(location.hash.slice(1));
+}
+const rState = (s) => `<span class="rst ${s === 'live' ? 'on' : ''}">${esc(s)}</span>`;
+function relayCard(a) {
+  return `<a class="card rcard" href="/relay/agent#${esc(a.id)}"><div class="rhd"><b>${esc(a.config.name)}</b>${rState(a.status)}</div><p>${esc(a.config.about || a.config.instructions.slice(0, 140))}</p>
+    <p class="fine mono">${esc(a.config.model)} · ${a.answers} signed answers · owner ${esc(B.short(a.owner))} · key ${esc(a.agent_key.id)}</p></a>`;
+}
+async function relayDir() {
+  const out = $('#rd-out'); out.innerHTML = '<p class="mono note">Reading the directory…</p>';
+  try { const { agents } = await relay.list(); out.innerHTML = agents.length ? agents.map(relayCard).join('') : okLi(null, 'No listed agents yet', 'Be the first: build one.'); }
+  catch (e) { out.innerHTML = okLi(null, 'The directory is empty for now', e.message); }
+}
+async function relayPage(id) {
+  const out = $('#rp-out');
+  if (!RL.isId(id)) { out.innerHTML = okLi(false, 'No agent named in the link', 'Open an agent from the Directory.'); return; }
+  out.innerHTML = '<p class="mono note">Reading the agent…</p>';
+  try {
+    const a = await relay.agent(id), c = a.config;
+    out.innerHTML = `<header class="phead"><div class="eb">Quantum Relay · agent ${rState(a.status)}</div><h2 class="pt">${esc(c.name)}</h2><p class="plede">${esc(c.about)}</p></header>
+      <div class="grid2"><div class="card rchat"><h3>Ask ${esc(c.name)}</h3><div id="rp-log" class="rlog"></div>
+        <label class="f"><span>Your question (not private: do not send secrets)</span><textarea id="rp-q" rows="2"></textarea></label>
+        <div class="row wrapr"><button class="btn" id="rp-send" type="button"${a.status === 'live' ? '' : ' disabled'}>Ask</button><span class="mono note" id="rp-st"></span></div></div>
+      <div class="card"><h3>Who stands behind it</h3>
+        ${okLi(true, 'Owner ' + B.short(a.owner), a.owner)}
+        ${okLi(a.agent_key.on_chain, 'Agent Key ' + a.agent_key.id, (a.agent_key.on_chain ? 'issued on chain' : 'not on chain yet') + ' · expires ' + when(Date.parse(a.agent_key.expires)))}
+        ${okLi(true, 'Config signed by key ' + a.config_key, 'SHA3-256 ' + a.config_sha3)}
+        <p class="fine mono">model ${esc(c.provider)}/${esc(c.model)} · tools ${esc(c.tools.map((t) => t.replace('quill_', '')).join(', ') || 'none')} · ${c.perDay} answers a day · ${a.answers} answered</p>
+        <p><a class="ul" href="/lookup#q=${esc(a.owner)}">Look up the owner</a> · <a class="ul" href="${esc(relayBase)}/v1/agents/${esc(id)}/receipts" target="_blank" rel="noopener">receipts</a></p></div></div>
+      <div class="card"><h3>Instructions</h3><pre class="code rins">${esc(c.instructions)}</pre></div>`;
+    const hist = [];
+    $('#rp-send').addEventListener('click', async () => {
+      const q = $('#rp-q').value.trim(); if (!q) return;
+      const b = $('#rp-send'), st = $('#rp-st'); b.disabled = true; st.textContent = 'Asking…';
+      hist.push({ role: 'user', content: q });
+      try {
+        const r = await relay.chat(id, hist), ans = r.choices[0].message.content; hist.push({ role: 'assistant', content: ans });
+        const rc = r.quill_receipt, name = `receipt-${id}-${rc.t}${QA.EXT}`;
+        $('#rp-log').insertAdjacentHTML('beforeend', `<p class="rq">${esc(q)}</p><div class="ra"><p>${esc(ans)}</p><p class="fine mono">signed ${esc(when(rc.t))} · ${esc(rc.key)} · <a class="ul" href="#" data-rc="${esc(name)}">save receipt</a></p></div>`);
+        $('#rp-log').lastElementChild.querySelector('[data-rc]').addEventListener('click', (e) => { e.preventDefault(); saveBytes(new TextEncoder().encode(JSON.stringify(rc, null, 2) + '\n'), name, 'application/json'); });
+        $('#rp-q').value = ''; st.textContent = '';
+      } catch (e) { hist.pop(); st.textContent = e.message; }
+      finally { b.disabled = false; }
+    });
+  } catch (e) { out.innerHTML = okLi(false, 'Could not read this agent', e.message); }
+}
+let rbMade = null;
+$('#rb-go').addEventListener('click', async () => {
+  const b = $('#rb-go'), st = $('#rb-st'); st.className = 'nv-out';
+  let cfg;
+  try { cfg = RL.normConfig({ name: $('#rb-name').value, about: $('#rb-about').value, instructions: $('#rb-ins').value, provider: $('#rb-prov').value, model: $('#rb-model').value,
+    tools: $$('#rb-tools input:checked').map((x) => x.value), perDay: +$('#rb-day').value, maxTokens: +$('#rb-tok').value, days: +$('#rb-days').value, listed: $('#rb-listed').checked }); }
+  catch (e) { st.classList.add('bad'); st.textContent = e.message; return; }
+  if (!$('#rb-key').value.trim()) { st.classList.add('bad'); st.textContent = 'Give the API key of your AI provider.'; return; }
+  if (!me) { toast('Unlock your Quantaquill key first.'); return nav('/keys'); }
+  if (!(await relayLive())) { st.classList.add('bad'); st.textContent = 'The relay server is not live yet. Your form is ready; building works once it is running.'; return; }
+  b.disabled = true;
+  try {
+    st.textContent = 'Connecting your wallet…';
+    const owner = (await B.account()).toLowerCase(), cur = await B.keyOf(owner);
+    if (!cur || cur.id !== me.id || cur.revoked) throw new Error(`${B.short(owner)} must be the address that published your key ${me.id}. Publish it on the Keys page first.`);
+    const id = RL.newId();
+    st.textContent = 'Signing the config with your key, in this browser…';
+    const sig = RL.signConfig(me, owner, id, cfg);
+    const made = await relay.create({ id, owner, config: cfg, sig, aiKey: $('#rb-key').value.trim() });
+    $('#rb-key').value = '';
+    rbMade = { id, owner, key: made.agent_key };
+    st.classList.add('ok'); st.innerHTML = `<b>Config signed and sent.</b> Agent <span class="mono">${esc(id)}</span>. Now issue its key on chain.`;
+    $('#rb-akid').textContent = made.agent_key.id; $('#rb-step2').classList.remove('hide'); $('#rb-step2').scrollIntoView({ block: 'center', behavior: 'smooth' });
+  } catch (e) { st.classList.add('bad'); st.textContent = e.message || 'Cancelled.'; }
+  finally { b.disabled = false; }
+});
+$('#rb-issue').addEventListener('click', async () => {
+  if (!rbMade) return; if (!me) return nav('/keys');
+  const b = $('#rb-issue'), st = $('#rb-st2'); b.disabled = true; st.className = 'nv-out';
+  try {
+    st.textContent = 'Checking the relay\'s proof and simulating…';
+    const p = await RL.prepareHostedKey(me, rbMade.owner, rbMade.key);
+    const h = await sendStep(p, st, '');
+    st.textContent = 'On chain. Turning the agent on…';
+    let a = null;
+    for (let i = 0; i < 6 && !a; i++) { try { a = await relay.activate(rbMade.id); } catch (e) { if (i === 5) throw e; await new Promise((r) => setTimeout(r, 2500)); } }
+    st.classList.add('ok'); st.innerHTML = `<b>Agent key ${esc(rbMade.key.id)} is on chain.</b> ${txA(h)}`;
+    const chat = `${location.origin}/relay/agent#${rbMade.id}`, api = `${relayBase}/a/${rbMade.id}/v1/chat/completions`;
+    $('#rb-links').innerHTML = `${okLi(true, 'Chat page', chat)}${okLi(true, 'API (OpenAI format)', api)}<div class="row wrapr"><a class="btn" href="/relay/agent#${esc(rbMade.id)}">Open the chat page</a><a class="btn ghost" href="/relay/api">How to use the API</a></div>`;
+    $('#rb-done').classList.remove('hide');
+  } catch (e) { st.classList.add('bad'); st.textContent = e.message || 'Cancelled.'; }
+  finally { b.disabled = false; }
+});
+$('#ra-load').addEventListener('click', relayMine);
+async function relayMine() {
+  const out = $('#ra-out'); out.innerHTML = '<p class="mono note">Connecting your wallet…</p>';
+  try {
+    const owner = await B.account(), { agents } = await relay.mine(owner);
+    if (!agents.length) { out.innerHTML = okLi(null, `${B.short(owner)} has built no agents`, 'Build one on the Build tab.'); return; }
+    out.innerHTML = `<div class="rgrid">${agents.map((a) => `<div class="card rcard"><div class="rhd"><b>${esc(a.config.name)}</b>${rState(a.status)}</div><p class="fine mono">${esc(a.id)} · key ${esc(a.agent_key.id)} · until ${esc(when(Date.parse(a.agent_key.expires)))} · ${a.answers} answers</p>
+      <div class="row wrapr"><a class="btn ghost" href="/relay/agent#${esc(a.id)}">Open</a>${a.status === 'live' ? `<button class="btn ghost" data-ract="pause" data-id="${esc(a.id)}">Pause</button>` : a.status === 'paused' ? `<button class="btn ghost" data-ract="resume" data-id="${esc(a.id)}">Resume</button>` : ''}<button class="btn ghost" data-ract="delete" data-id="${esc(a.id)}">Delete</button></div></div>`).join('')}</div>`;
+    out.querySelectorAll('[data-ract]').forEach((x) => x.addEventListener('click', async () => {
+      if (!me) return nav('/keys');
+      if (x.dataset.ract === 'delete' && !confirm('Delete this agent from the relay? Its receipts still check out. To end its key on chain too, revoke it on the Agent page.')) return;
+      try { await relay.act(x.dataset.id, RL.signAction(me, owner.toLowerCase(), x.dataset.id, x.dataset.ract)); toast('Done.'); relayMine(); } catch (e) { toast(e.message); }
+    }));
+  } catch (e) { out.innerHTML = okLi(false, 'Could not read your agents', e.message || 'Cancelled.'); }
+}
+
 M.reveal(); M.counters(); replayTitles = M.blurTitles();
 // 0.25.1: titles clear from a blur (blurTitles above); the random-letter effect is gone
 initTools({ ai, getMe: () => me, toast });

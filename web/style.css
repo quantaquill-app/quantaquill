@@ -822,3 +822,29 @@ body.map-open{overflow:hidden}
 #vg-rel{margin-bottom:16px;padding-bottom:14px;border-bottom:1px solid rgba(243,238,229,.1)}
 .lnk{background:none;border:0;padding:0;color:inherit;font:inherit;text-decoration:underline;cursor:pointer}
 #vg-box label.vhash:has(#vw-on){margin-top:16px}
+/* 0.32 Quantum Relay: its own tab bar, flow, cards and chat */
+.rtabs{display:flex;flex-wrap:wrap;align-items:center;gap:4px 2px;border-bottom:1.5px solid #34302a;margin-bottom:26px;padding-bottom:0}
+.rtabs a{padding:10px 14px;font-size:15px;color:var(--soft);border-bottom:2px solid transparent;margin-bottom:-1.5px}
+.rtabs a:hover{color:var(--ink)}
+.rtabs a.on{color:var(--ink);border-bottom-color:var(--red)}
+.rlive{margin-left:auto;font-size:12px;color:var(--mute);padding:4px 10px;border:1px solid #34302a}
+.rlive::before{content:'';display:inline-block;width:7px;height:7px;border-radius:50%;background:#a08a5a;margin-right:7px;vertical-align:1px}
+.rlive.on{color:var(--ok)}.rlive.on::before{background:var(--ok)}
+.rflow{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;margin:26px 0 22px;border:1.5px solid var(--line)}
+.rstep{padding:22px;border-left:1.5px solid #34302a;min-width:0}.rstep:first-child{border-left:0}
+.rstep b{font:500 34px/1 Newsreader,serif;color:var(--red)}
+.rstep h4{font-size:17px;margin:10px 0 6px}.rstep p{font-size:14.5px;color:var(--soft)}
+.rnum{display:inline-grid;place-items:center;width:26px;height:26px;border:1.5px solid var(--red);color:var(--red);font-size:14px;margin-right:8px;vertical-align:2px}
+.rtools{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 14px;margin:10px 0 14px}
+.rgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:18px;margin-top:22px}
+.rgrid .card{margin-top:0}
+.rcard{display:block;min-width:0}.rcard .rhd{display:flex;justify-content:space-between;align-items:center;gap:10px}.rcard .row{margin-top:12px}.rcard p{font-size:14.5px;color:var(--soft);margin-top:8px;overflow-wrap:anywhere}
+a.rcard:hover{border-color:var(--red)}
+.rst{font:12px SplineMono,monospace;padding:2px 8px;border:1px solid #34302a;color:var(--mute)}.rst.on{color:var(--ok);border-color:var(--ok)}
+.rlog{max-height:420px;overflow:auto;margin:6px 0 12px}
+.rq{margin:12px 0 6px;padding:10px 12px;background:#1d1a16;font-size:15px}
+.ra{padding:4px 0 10px 12px;border-left:2px solid var(--red);font-size:15px;white-space:pre-wrap}
+pre.code{font-size:13px;letter-spacing:0;white-space:pre-wrap;overflow-x:auto;margin:12px 0}
+.rins{max-height:320px;overflow:auto}
+@media (max-width:760px){.rflow{grid-template-columns:1fr 1fr}.rstep:nth-child(3){border-left:0}.rstep:nth-child(n+3){border-top:1.5px solid #34302a}.rtools{grid-template-columns:1fr}.rlive{margin-left:0}}
+.rtools .vto{display:flex;align-items:center;gap:8px;margin:4px 0}.rtools .vto input{width:auto;margin:0}

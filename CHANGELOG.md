@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.32.0 — 2026-12-10
+
+**Quantum Relay** (preview). Other projects build an AI agent on Quantaquill, with no code and no server.
+
+- **A new Relay branch** in the menu, with its own pages: Overview, Build an agent, My agents, Directory and API.
+- **Build with a form**: name, instructions, AI model (bring your own key for OpenAI, OpenRouter, Groq, Together or Mistral), read-only Quill tools, answers per day and how long the key lasts. Your Quantaquill key signs the config in the browser; the relay checks it against your key on QuillBook, and the signed config is public on the agent's page.
+- **Its own Agent Key on chain**: the relay makes the key, your key signs it over in one 0 ETH QuillBook record (prepare, simulate, you sign). The agent answers only once that record is on chain. It expires, and revoking it on the Agent page stops the agent.
+- **Chat page and API**: every agent gets a chat page and an OpenAI-style endpoint. Each answer comes with a receipt signed with ML-DSA-65, which checks out on the Agent page, with `quill receipt verify` and with Quill MCP.
+- **My agents**: pause, resume or delete, signed with your key. **Directory**: every listed live agent.
+- Honest limits: not private (questions pass through the relay and your AI provider); the relay holds the agent key, sealed, limited, expiring and revocable; a receipt proves who answered, not that it is true. Docs: docs/relay.md.
+
 ## Browser extension 0.31.0 — 2026-12-10
 
 - **Quantaquill as a browser extension** (Chromium browsers, Manifest V3). Source in `extension/`; build with `npm run build && npm run ext`, which writes `dist-ext/`.

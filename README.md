@@ -40,6 +40,7 @@ A notebook, sealed rooms and time capsules with an AI that runs on your own devi
 | Quantum Receipts | After opening a message, the recipient can send a signed `QQK1` receipt (opened or agreed) naming that message and its ciphertext hash. The sender sees it under Sent, checked against the recipient’s key history. Public by design, sent only by choice. | `src/messages.js`, `src/app.js` |
 | Quantum CLI | `quill.mjs` for Node.js 20+: keys, sign, verify, seal, open, lookup, history, cosigners, agreement, vouches, witness, release, timeseal, security, status, inbox, notary. Read-only on chain. | `cli/quill.mjs` |
 | Quantum Agent | Register an AI agent under the address that published your key (one 0 ETH `QQI1` record), then sign every answer it gives into a quantum-safe receipt (ML-DSA-65, optional SLH-DSA), with no transaction. Agent Key (0.28): give the agent its own expiring, revocable key, signed over by yours, so your own key never leaves your device. Anyone checks a receipt on the Agent page, with `quill receipt verify` or through Quill MCP. | `src/agent.js` |
+| Quantum Relay (0.32, preview) | Other projects build an AI agent on Quantaquill with a form, no code and no server: instructions, model (bring your own provider key), read-only Quill tools and limits. The owner's key signs the config, the agent gets its own Agent Key on chain, a chat page and an OpenAI-style API, and every answer comes with an ML-DSA-65 receipt. Not private: questions pass through the relay and the AI provider. | `src/relay.js`, `src/relay-server.js`, `relay/` |
 | Quill MCP | `quill mcp`: a Model Context Protocol server over stdio, so AI assistants can read QuillBook: keys, history and Quantum Guard, Quantum Security, notary, co-signers, agreements, vouches, seals, agents and receipts, status. Read-only: no key is loaded, nothing is signed or sent. | `src/mcp.js` |
 | Quill API | The same read-only tools as static JSON at `quantaquill.com/api/`, rebuilt every hour, for agents that can only read web pages. | `scripts/api-snapshot.mjs` |
 | Holder perks | Link a wallet by signing a plain message (no transaction). The QUILL balance is read from Robinhood Chain; 1,000,000 QUILL unlocks unlimited rooms and capsules, the Qwen3 1.7B model on supported GPUs and a Holder badge. | `src/holder.js`, `src/app.js` |
@@ -157,6 +158,7 @@ The Security page hashes the code your browser is running and compares it with `
 - [Verify the live site](docs/verify.md)
 - [Sign and check releases](docs/release.md): QUILLSUMS, the CLI and the GitHub Action
 - [Quantum Agent](docs/agent.md): agent identity, agent keys and signed answer receipts
+- [Quantum Relay](docs/relay.md): build an agent on Quantaquill, its API, and what the relay can see
 - [Quill MCP](docs/mcp.md): read-only tools for AI assistants
 - [Quill API](docs/api.md): read-only JSON for agents that read web pages
 - [Security policy](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md)

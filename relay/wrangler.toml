@@ -1,0 +1,13 @@
+name = "quantum-relay"
+main = "dist/worker.js"
+compatibility_date = "2026-11-01"
+workers_dev = true   # https://quantum-relay.quantaquillapp.workers.dev
+
+[vars]
+VERSION = "0.32.0"
+
+[[kv_namespaces]]
+binding = "RELAY_KV"
+id = "cacb9af6e468478182e9c73597448955"   # quantum-relay-kv
+
+# RELAY_MASTER is a Cloudflare Secret (32 random bytes, base64url): npx wrangler secret put RELAY_MASTER
