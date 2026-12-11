@@ -25,6 +25,7 @@ import * as ST from './status.js';
 import * as QA from './agent.js';
 import * as RL from './relay.js';
 import * as MEM from './memory.js';
+import * as LENS from './lens.js';
 import { BYTECODE as BOOK_CODE } from './quillbook.js';
 
 const $ = (s) => document.querySelector(s);
@@ -92,7 +93,7 @@ function overLimit(kind) {
 }
 
 // ---------------- routing ----------------
-const LOCKED_VIEWS = ['notebook', 'rooms', 'capsule', 'vault', 'memory'];
+const LOCKED_VIEWS = ['notebook', 'rooms', 'capsule', 'vault', 'memory', 'lens'];
 let decView = () => {};
 const nav = (path) => { if (location.pathname + location.hash !== path) history.pushState(null, '', path); route(); };
 function route() {
@@ -130,6 +131,7 @@ function show(v, after) {
   if (v === 'quantum') renderQuantum();
   if (me && v === 'vault') renderVault();
   if (me && v === 'memory') renderMemory();
+  if (me && v === 'lens') renderLens();
   if (v === 'ai') paiMem();
   if (v === 'sign') renderSign();
   if (v === 'lookup') renderLookup();
@@ -419,10 +421,10 @@ $$('[data-ai]').forEach((b) => b.addEventListener('click', () => {
   const acts = { title: [['Use as title', (t) => { $('#n-title').value = t.replace(/^["']|["']$/g, ''); edited(); }]], tidy: [['Replace my note', (t) => { $('#n-body').value = t; edited(); }]], summarize: [['Add to top of note', (t) => { $('#n-body').value = t + '\n\n' + body; edited(); }]] }[task];
   aiInto($('#n-ai'), task, body, acts);
 }));
+// 0.34: the Journal question box asks Quantum Lens, which also searches Memory and files and shows sources.
 $('#n-ask').addEventListener('keydown', (e) => {
   if (e.key !== 'Enter' || !e.target.value.trim()) return;
-  const notes = data.notes.map((n) => `# ${n.title || 'Untitled'}\n${n.body}`).join('\n\n').slice(0, 5000);
-  aiInto($('#n-ask-out'), 'ask', `Notes:\n${notes}\n\nQuestion: ${e.target.value}`, null, 140);
+  e.preventDefault(); $('#ln-q').value = e.target.value.trim(); e.target.value = ''; nav('/lens'); lensAsk();
 });
 $('#n-share').addEventListener('click', () => {
   const n = data.notes.find((x) => x.id === cur);
@@ -611,6 +613,63 @@ $('#mem-forget').addEventListener('click', async () => {
   if (!confirm('Forget everything in your Quantum Memory? This cannot be undone.')) return;
   MEM.forgetAll(mem()); await save(); renderMemory(); toast('Your memory is empty now.');
 });
+
+// ---------------- quantum lens (0.34) ----------------
+let lnFiles = [], lnBusy = false;
+function renderLens() {
+  const m = mem();
+  $('#ln-cj').textContent = data.notes.filter((n) => (n.title || '').trim() || (n.body || '').trim()).length;
+  $('#ln-cm').textContent = m.facts.length; $('#ln-cc').textContent = m.chats.length; $('#ln-cf').textContent = lnFiles.length;
+  $('#ln-files').innerHTML = lnFiles.map((f) => `<li><span class="grow">${esc(f.name)}<br><span class="mono">${f.sealed ? 'sealed .qqf · opened with your key · ' : ''}${kb(f.size)} of text</span></span><button data-lnrm="${f.id}" type="button">Remove</button></li>`).join('');
+}
+const lnUse = () => ({ journal: $('#ln-sj').checked, memory: $('#ln-sm').checked, chat: $('#ln-sc').checked, file: $('#ln-sf').checked });
+const lnMark = (h) => LENS.marks(h.text, h.hit).map(([t, on]) => on ? `<mark>${esc(t)}</mark>` : esc(t)).join('');
+const lnCite = (t) => esc(t).replace(/\[(\d+)\]/g, '<a class="cite" href="#ln-h$1" data-cite="$1">$1</a>');
+async function lensAsk() {
+  const q = $('#ln-q').value.trim(); if (!q || lnBusy || !me) return;
+  lnBusy = true; $('#ln-go').disabled = true; const out = $('#ln-out'), list = $('#ln-hits'); out.dataset.done = '';
+  try {
+    const t0 = performance.now();
+    const docs = LENS.gather(data, lnFiles, lnUse()), ps = LENS.passages(docs), hits = LENS.search(ps, q);
+    const ms = performance.now() - t0;
+    $('#ln-meter').textContent = `Searched ${nf(ps.length)} passages from ${nf(docs.length)} sources on this device in ${ms < 1 ? '<1' : ms.toFixed(0)} ms.`;
+    list.innerHTML = hits.map((h, i) => `<li id="ln-h${i + 1}"><div class="ln-hh"><span class="ln-n">${i + 1}</span><b>${esc(LENS.KINDS[h.kind])}</b><span class="mono">${esc(h.title)}${h.t ? ' · ' + when(h.t) : ''}</span>${h.kind === 'journal' ? `<button class="use" type="button" data-lnopen="${esc(h.ref)}">Open note</button>` : ''}</div><p>${lnMark(h)}</p></li>`).join('');
+    if (!hits.length) { out.innerHTML = `<p class="ln-ans">Nothing in your sources matches those words.</p><p class="fine">Try the words you would have written, or add a file below.</p>`; return; }
+    const quoted = LENS.quote(hits, q);
+    if (!$('#ln-ai').checked) { out.innerHTML = `<p class="ln-ans">${lnCite(quoted.text)}</p><p class="mono fine">From your sources, word for word.</p>`; return; }
+    out.innerHTML = `<p class="ln-ans">${lnCite(quoted.text)}</p><p class="mono fine" id="ln-st">From your sources, word for word. The on-device AI is writing an answer…</p>`;
+    try {
+      const raw = await ai('lens', LENS.prompt(q, hits), null, 160);
+      const r = LENS.checkAnswer(raw, hits, q);
+      out.innerHTML = `<p class="ln-ans">${lnCite(r.text)}</p><p class="mono fine">${r.ai ? 'Written by the on-device AI. Every sentence matched the source it cites.' : esc(r.note || 'From your sources, word for word.')}</p>`;
+    } catch (e) { const st = $('#ln-st'); if (st) st.textContent = `From your sources, word for word. (The AI could not run here: ${e.message})`; }
+  } finally { lnBusy = false; $('#ln-go').disabled = false; out.dataset.done = '1'; }
+}
+$('#ln-form').addEventListener('submit', (e) => { e.preventDefault(); lensAsk(); });
+$('#ln-use').addEventListener('change', () => { if ($('#ln-q').value.trim() && $('#ln-hits').innerHTML) lensAsk(); });
+$('#ln-hits').addEventListener('click', (e) => { const b = e.target.closest('[data-lnopen]'); if (b && data.notes.find((n) => n.id === b.dataset.lnopen)) { cur = b.dataset.lnopen; nav('/notebook'); } });
+$('#ln-out').addEventListener('click', (e) => { const a = e.target.closest('[data-cite]'); if (!a) return; e.preventDefault(); const li = $('#ln-h' + a.dataset.cite); if (li) { li.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); li.classList.remove('flash'); void li.offsetWidth; li.classList.add('flash'); } });
+$('#ln-files').addEventListener('click', (e) => { const b = e.target.closest('[data-lnrm]'); if (!b) return; lnFiles = lnFiles.filter((f) => f.id !== b.dataset.lnrm); renderLens(); });
+$('#ln-file').addEventListener('change', async (e) => {
+  const fs = [...e.target.files]; e.target.value = ''; if (!fs.length || !me) return;
+  const bad = [];
+  for (const f of fs) {
+    if (lnFiles.length >= LENS.MAX_FILES) { bad.push(`${f.name}: Lens holds ${LENS.MAX_FILES} files at a time`); continue; }
+    try {
+      let bytes = await readFile(f), name = f.name, sealed = false;
+      if (/\.qqf$/i.test(name)) {
+        const o = openWithKeys(bytes); sealed = true;
+        const parts = o.meta.files > 1 ? F.unbundle(o.data) : [{ name: o.meta.name, bytes: o.data }];
+        for (const p of parts || []) { try { const text = LENS.fileText(p.name, p.bytes); lnFiles.push({ id: uid(), name: p.name, text, size: p.bytes.length, sealed, t: o.meta.t }); } catch (x) { bad.push(`${p.name}: ${x.message}`); } }
+        continue;
+      }
+      const text = LENS.fileText(name, bytes); lnFiles.push({ id: uid(), name, text, size: bytes.length, sealed, t: f.lastModified || 0 });
+    } catch (x) { bad.push(`${f.name}: ${x.message}`); }
+  }
+  $('#ln-fname').textContent = bad.length ? bad.join(' · ') : 'Choose or drop more files';
+  renderLens();
+});
+dropZone($('#ln-drop'), $('#ln-file'));
 
 function paiMeter(extra) {
   $('#pai-model').textContent = aiInfo ? aiInfo.model : 'Not loaded yet';

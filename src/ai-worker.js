@@ -18,6 +18,7 @@ const SYS = {
   ask: 'Answer the question using only the notes provided. If the notes do not contain the answer, say "Your notes don\'t say." Answer in at most 3 sentences.',
   reply: 'Draft a short, friendly reply (1 to 3 sentences) to the last message in this private conversation. Reply with the draft only.',
   recap: 'Summarize this private conversation in 2 to 3 short sentences.',
+  lens: 'Answer the question using only the numbered sources. End every sentence with the number of the source it comes from, like [1]. Copy names, dates and numbers exactly. If the sources do not contain the answer, say "Your sources don\'t say." At most 3 sentences.',
   chat: 'You are a helpful assistant. Do exactly what the user asks. Answer directly and briefly, in plain text.',
   letter: 'Help the user write a short letter to be opened in the future. Use the user\'s notes as the content. Keep their facts. Warm, simple English. At most 120 words. Reply with the letter only.',
 };

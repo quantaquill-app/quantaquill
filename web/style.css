@@ -857,3 +857,25 @@ pre.code{font-size:13px;letter-spacing:0;white-space:pre-wrap;overflow-x:auto;ma
 @media (max-width:760px){.xband{flex-direction:column;align-items:flex-start;padding:24px 20px;gap:20px}.xband h2{font-size:28px}}
 .getx{display:inline-flex;align-items:center;gap:8px;height:34px;padding:0 14px;background:var(--ink);color:var(--paper);border:1.5px solid var(--ink);font:600 14px Schibsted,sans-serif;white-space:nowrap}.getx:hover{background:var(--red);border-color:var(--red);color:#fff}
 @media (max-width:760px){.getx{display:none}}
+/* 0.34 Quantum Lens */
+.ln-src{display:flex;flex-wrap:wrap;gap:8px 18px;margin:14px 0 4px}
+.ln-src label{display:inline-flex;align-items:center;gap:6px;font-size:14px;cursor:pointer}
+.ln-src input{width:auto;accent-color:var(--red)}
+.ln-src .mono{font-size:12px;color:var(--mute)}
+.ln-src .ln-aion{flex-basis:100%;color:var(--soft)}
+.ln-out:not(:empty){margin-top:18px;padding:16px 18px;border-left:3px solid var(--red);background:var(--paper2)}
+.ln-ans{font-size:18px;line-height:1.55;color:var(--ink)}
+.ln-out .fine{margin-top:8px}
+.cite{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 5px;margin:0 2px;border-radius:99px;background:var(--red);color:#fff;font:600 11px SplineMono,monospace;vertical-align:2px;text-decoration:none}
+.ln-hits{list-style:none;margin-top:16px;padding:0}
+.ln-hits li{padding:14px 0;border-top:1px solid #34302a;transition:background .6s}
+.ln-hits li.flash{background:rgba(239,106,79,.14)}
+.ln-hh{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin-bottom:6px}
+.ln-hh b{font-size:14px}
+.ln-hh .mono{font-size:12px;color:var(--mute);min-width:0;overflow-wrap:anywhere}
+.ln-hh .use{margin-left:auto}
+.ln-n{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border:1.5px solid var(--red);border-radius:99px;color:var(--red);font:600 11px SplineMono,monospace}
+.ln-hits p{font-size:15px;line-height:1.55;color:var(--soft);overflow-wrap:anywhere}
+.ln-hits mark{background:rgba(239,106,79,.22);color:var(--ink);padding:0 2px}
+.ln-how{margin:10px 0 12px 18px;display:grid;gap:8px;font-size:15px;color:var(--soft)}
+.ln-how b{color:var(--ink)}

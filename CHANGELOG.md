@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.34.0 — 2026-12-11
+
+**Quantum Lens.** Ask one question across your Journal, your Quantum Memory and your files, and see where each answer comes from.
+
+- **A new Lens page** in the Private branch (`/lens`).
+- **One search** over Journal notes, remembered things, kept chats and text files you add (plain text, or sealed `.qqf` files from the Vault, opened with your key in the page). Each source can be switched off.
+- **Sources first**: passages are ranked with BM25 in the browser, the matching words are marked, and the answer cites them by number. Click a number to jump to its passage, or open the note.
+- **Checked answers**: the on-device AI must cite a source for every sentence, and each sentence is checked against that source in words and numbers. If it does not match, your own words are shown instead.
+- **The Journal's question box now asks Lens.**
+- Files are read in this tab only and are not saved. Nothing is uploaded and nothing goes on chain. Code: `src/lens.js`, tests: `tests/lens.test.mjs`. Docs: docs/lens.md.
+- Honest limits: Lens matches words, not meaning; it reads text files only for now; the AI is small and can be wrong.
+
 ## 0.33.0 — 2026-12-10
 
 **Quantum Memory.** The on-device AI can remember you, sealed to your key.
