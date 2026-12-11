@@ -697,6 +697,8 @@ $('#pai-save').addEventListener('click', async () => {
   toast(`Saved to your Journal, encrypted · ${nf(lastBlob.length)} bytes`);
 });
 paiRender(); paiMeter(); paiMem();
+// Inside the extension itself, the "Add to Chrome" links are not needed.
+if (location.protocol === 'chrome-extension:') document.querySelectorAll('.getx, #extension').forEach((e) => e.remove());
 
 // ---------------- post-quantum ----------------
 const qLink = (c) => location.origin + '/quantum#claim=' + c.code + '&tx=' + c.tx;
